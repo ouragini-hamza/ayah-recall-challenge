@@ -70,9 +70,9 @@ export async function transcribeRecording(audio: Blob, signal?: AbortSignal): Pr
     ensureActive();
     const samples = await decodeToMono16k(audio);
     ensureActive();
+    // No `language`/`task`: this Arabic-only fine-tune is not flagged multilingual, and
+    // transformers.js rejects those options for such models.
     const out = await asr(samples, {
-      language: "arabic",
-      task: "transcribe",
       chunk_length_s: 30,
       stride_length_s: 5,
     });

@@ -21,13 +21,23 @@ export function AssessmentStatus({ result }: { result: AssessmentResult | null }
       ? format(t.assessment.completed, { provider: result.providerId })
       : t.assessment[result.status];
   return (
-    <p
-      role="status"
-      className="inline-flex items-center gap-2 rounded-full border border-gold/40 bg-gold-soft px-3 py-1 text-xs font-medium text-gold-foreground"
-    >
-      <Icon className="size-3.5" aria-hidden="true" />
-      {label}
-    </p>
+    <>
+      <p
+        role="status"
+        className="inline-flex items-center gap-2 rounded-full border border-gold/40 bg-gold-soft px-3 py-1 text-xs font-medium text-gold-foreground"
+      >
+        <Icon className="size-3.5" aria-hidden="true" />
+        {label}
+      </p>
+      {result.status === "completed" && (
+        <p className="basis-full text-sm text-muted-foreground">
+          <span className="font-medium text-foreground">Heard: </span>
+          <span lang="ar" dir="rtl" className="font-arabic">
+            {result.transcript || "—"}
+          </span>
+        </p>
+      )}
+    </>
   );
 }
 
