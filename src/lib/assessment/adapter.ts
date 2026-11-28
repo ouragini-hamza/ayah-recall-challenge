@@ -60,8 +60,11 @@ export const notConnectedProvider: RecitationAssessmentProvider = {
   },
 };
 
+/** TajweedFormer by default; add ?provider=words to the address to use the speech-to-text word comparison. */
 export function getAssessmentProvider(): RecitationAssessmentProvider {
-  return wordDiffProvider;
+  if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("provider") === "words")
+    return wordDiffProvider;
+  return tajweedFormerProvider;
 }
 
 /**
@@ -105,12 +108,12 @@ export const tajweedFormerProvider: RecitationAssessmentProvider = {
   get isConfigured() {
     return hasQuranLabKey();
   },
-  async assess({ audio, signal }) {
+  async assess({ audio, expected, signal }) {
     const providerId = "tajweedformer-v4";
     if (!audio) return { status: "no_recording", providerId };
     if (!hasQuranLabKey()) return { status: "setup_needed", providerId };
     try {
-      return { status: "observed", providerId, observation: await inferRecording(audio, signal) };
+      return { status: "observed", providerId, observation: await inferRecording(audio, signal, expected) };
     } catch (error) {
       const reason = error instanceof QuranLabFailure ? error.reason : "inference";
       return { status: "error", providerId, message: reason, reason };

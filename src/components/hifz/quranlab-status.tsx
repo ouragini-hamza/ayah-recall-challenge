@@ -15,7 +15,7 @@ export function QuranLabStatus({ reason }: { reason?: QuranLabError | undefined 
     <div className="grid gap-2 text-sm text-muted-foreground">
       <p role="status">{error ? t.quranlab.errors[error] : state.status === "loading" ? t.quranlab.loading : state.status === "ready" ? format(t.quranlab.ready, { version: state.version }) : t.quranlab.download}</p>
       {state.status === "ready" && <p className="text-xs">{state.cached ? t.quranlab.cached : t.quranlab.downloaded}</p>}
-      <p className="text-xs">{t.quranlab.local}</p>
+      <p className="text-xs">One microphone recording, local playback and local processing. Audio sharing is off. SDK 4 sends anonymous daily counts and durations only, never audio or text.</p>
       <p className="text-xs">{t.quranlab.setup}</p>
       <a href="https://sdk.quranlab.ai/" target="_blank" rel="noreferrer" className="w-fit text-primary underline underline-offset-4">{t.correction.sdkLink}</a>
       {!reason && state.status !== "ready" && (

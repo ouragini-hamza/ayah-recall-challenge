@@ -1,4 +1,5 @@
 import type { TajweedDecoded, TajweedHeads, TajweedSession } from "@quran-lab/tajweedformer";
+import type { Ayah } from "@/lib/quran/types";
 import { classifyQuranLabError, quranLab, QuranLabFailure, type QuranLabError } from "./quranlab";
 
 export interface RawObservation {
@@ -9,6 +10,16 @@ export interface RawObservation {
   heads: { name: string; frameMs: number; frames: number; classes: number; sample: number[] }[];
   modelVersion: string;
   referenceAvailable: boolean;
+  /** Everything needed to judge offline: the model's alphabet, words, per-frame winners, expected units. */
+  capture: {
+    vocab: (string | null)[];
+    blankId: number;
+    wordBarId: number;
+    words: { index: number; text: string; tokenIds: number[]; confidence: number | null }[];
+    frames: [number, number, number][];
+    reference: { ayahKey: string; units: number[]; words: number[]; wordCount: number }[] | null;
+    referenceError: string | null;
+  };
   calibration: { context: string; data: Readonly<Record<string, unknown>> | null } | null;
 }
 
@@ -23,7 +34,7 @@ let active = false;
 /** Decode the ONE existing MediaRecorder recording locally; no second microphone is opened.
  * listen({from: samples}) is the documented own-audio path. No silence cutoff: consume all ayahs.
  */
-export async function inferRecording(audio: Blob, signal?: AbortSignal): Promise<RawObservation> {
+export async function inferRecording(audio: Blob, signal?: AbortSignal, ayahs: readonly Ayah[] = []): Promise<RawObservation> {
   if (active) throw new QuranLabFailure("inference");
   active = true;
   let session: TajweedSession | null = null;
@@ -62,12 +73,41 @@ export async function inferRecording(audio: Blob, signal?: AbortSignal): Promise
     const result = heads.decoded();
     latest = result ?? latest;
     if (!latest) throw new QuranLabFailure("inference");
+    const round = (value: number) => Math.round(value * 1000) / 1000;
+    let reference: RawObservation["capture"]["reference"] = null;
+    let referenceError: string | null = null;
+    if (model.reference && ayahs.length > 0) {
+      try {
+        await model.reference.fetch();
+        reference = [];
+        for (const ayah of ayahs) {
+          const units = await model.reference.units(ayah.surahNumber, ayah.ayahNumber);
+          reference.push({ ayahKey: ayah.key, units: [...units.units], words: [...units.words], wordCount: units.wordCount });
+        }
+      } catch (error) {
+        reference = null;
+        referenceError = error instanceof Error ? `${error.name}: ${error.message}`.slice(0, 200) : String(error).slice(0, 200);
+      }
+    } else if (!model.reference) {
+      referenceError = "model.reference is null for this build";
+    }
+    const capture: RawObservation["capture"] = {
+      vocab: Array.from({ length: model.tokens.count }, (_, id) => model.tokens.name(id)),
+      blankId: model.tokens.blank,
+      wordBarId: model.tokens.wordBar,
+      words: latest.words.map((word) => ({ index: word.index, text: word.text, tokenIds: word.tokens.map((token) => token.id), confidence: word.confidence })),
+      frames: latest.frames.map((frame) => [frame.top1, round(frame.top1LogProb), round(frame.margin)]),
+      reference,
+      referenceError,
+    };
     return {
+      capture,
       text: latest.text, tokens: latest.tokens.map((token) => ({ ...token })), settled: latest.settled, isFinal: latest.isFinal,
       heads: summarizeHeads(heads), modelVersion: model.version, referenceAvailable: model.reference !== null,
       calibration: model.calibration ? { context: model.defaultContext, data: model.calibration.context(model.defaultContext) } : null,
     };
   } catch (error) {
+    console.error("[tajweedformer] failed", error);
     const reason: QuranLabError = interrupted ? "interrupted" : error instanceof QuranLabFailure ? error.reason : classifyQuranLabError(error);
     throw new QuranLabFailure(reason);
   } finally {

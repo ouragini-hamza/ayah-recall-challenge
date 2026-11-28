@@ -17,7 +17,26 @@ export function ModelObservations({ observation }: { observation: RawObservation
             <tbody>{observation.tokens.map((token, i) => <tr key={`${token.id}-${i}`}><td className="p-1 font-mono">{token.name}</td><td>{token.firstMs}</td><td>{token.peakMs}</td><td>{token.lastMs}</td><td>{token.confidence === null ? "—" : token.confidence.toFixed(3)}</td></tr>)}</tbody>
           </table>
         </div>
-        <p className="text-xs text-muted-foreground">{observation.referenceAvailable ? t.quranlab.referenceAvailable : t.quranlab.referenceMissing}</p>
+        <p className="text-xs text-muted-foreground">
+          {observation.capture.reference
+            ? `Expected sounds loaded for ${observation.capture.reference.length} ayah(s).`
+            : `Expected sounds not loaded: ${observation.capture.referenceError ?? "unknown"}`}
+        </p>
+        <button
+          type="button"
+          className="w-fit rounded-md border border-border px-3 py-1.5 text-sm font-medium text-primary hover:bg-muted"
+          onClick={() => {
+            const blob = new Blob([JSON.stringify(observation)], { type: "application/json" });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = `model-capture-${Date.now()}.json`;
+            link.click();
+            URL.revokeObjectURL(url);
+          }}
+        >
+          Download model data (JSON, no audio)
+        </button>
         <details><summary className="cursor-pointer">{t.quranlab.heads}</summary>
           <div className="mt-2 grid gap-2">{observation.heads.map((head) => <div key={head.name} className="min-w-0 text-xs"><p className="font-mono">{head.name} · {head.frameMs} ms · {head.frames} × {head.classes}</p><p className="break-all font-mono text-muted-foreground">{head.sample.map((value) => value.toFixed(4)).join(", ")}</p></div>)}</div>
         </details>

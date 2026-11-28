@@ -53,6 +53,7 @@ export function createQuranLabLoader(options: LoaderOptions) {
       update({ status: "ready", cached, version: model.version, reference: model.reference !== null, calibration: model.calibration !== null });
       return model;
     } catch (error) {
+      console.error("[tajweedformer] load failed", error);
       const reason = error instanceof QuranLabFailure ? error.reason : classifyQuranLabError(error);
       update({ status: "error", reason });
       throw new QuranLabFailure(reason); // Never expose SDK messages that might contain configuration.
@@ -79,6 +80,6 @@ export const quranLab = createQuranLabLoader({
   create: async (key) => {
     // Browser-only package entry is loaded only from user actions, never during SSR.
     const { TajweedClient } = await import("@quran-lab/tajweedformer");
-    return TajweedClient.create({ key, analytics: "off" });
+    return TajweedClient.create({ key });
   },
 });
