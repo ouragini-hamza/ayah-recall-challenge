@@ -68,12 +68,16 @@ function alignableWords(ayah: Ayah, wordCount: number) {
 }
 
 function align(
-  expected: readonly ExpectedUnit[],
-  expectedNames: readonly string[],
+  allExpected: readonly ExpectedUnit[],
+  allNames: readonly string[],
   heardNames: readonly string[],
-): Op[] {
-  const n = expected.length;
+  openEnd: boolean,
+): { ops: Op[]; end: number } {
   const m = heardNames.length;
+  // Live: the learner has only reached part of the passage, so only look a little past the sounds heard.
+  const n = openEnd ? Math.min(allExpected.length, Math.ceil(m * 1.4) + 40) : allExpected.length;
+  const expected = allExpected;
+  const expectedNames = allNames;
   const pair = (e: string, h: string) => {
     if (e === h) return 0;
     if (isVowel(e) && isVowel(h)) return vowelBase(e) === vowelBase(h) ? 0.6 : 1;
@@ -95,7 +99,21 @@ function align(
   }
   const ops: Op[] = [];
   const EPS = 1e-9;
-  let i = n;
+  let end = n;
+  if (openEnd) {
+    // Everything heard is explained by an expected prefix; the rest is simply not recited yet (no cost).
+    // Ties prefer the shorter prefix so words are never claimed as reached without evidence.
+    let best = cost[0]![m]!;
+    end = 0;
+    for (let k = 1; k <= n; k++) {
+      const candidate = cost[k]![m]!;
+      if (candidate < best - EPS) {
+        best = candidate;
+        end = k;
+      }
+    }
+  }
+  let i = end;
   let j = m;
   while (i > 0 || j > 0) {
     if (i > 0 && j > 0) {
@@ -115,7 +133,7 @@ function align(
       j--;
     }
   }
-  return ops.reverse();
+  return { ops: ops.reverse(), end };
 }
 
 interface WordFinding {
@@ -125,13 +143,24 @@ interface WordFinding {
   subs: { expected: string; heard: string; low: boolean }[];
   extra: { heard: string; low: boolean }[];
   prompt: boolean;
+  /** Live only: the learner has not reached this word yet. */
+  pending: boolean;
 }
 
 export function unitDiffToEvidence(
   ayahs: readonly Ayah[],
   run: UnitRun,
   promptWords: number,
-): { evidence: AlignedAyahEvidence[]; mistakes: WordMistake[] } {
+  options: { openEnd?: boolean } = {},
+): {
+  evidence: AlignedAyahEvidence[];
+  mistakes: WordMistake[];
+  /** Leading real words fully reached, per ayah. */
+  reached: number[];
+  /** Live: source tokens before this index (words, marks, Basmalah) may be shown, per ayah. */
+  revealedUntil: number[];
+} {
+  const openEnd = options.openEnd === true;
   const name = (id: number) => run.vocab[id] ?? `#${id}`;
   const skip = (id: number) => id === run.blankId || id === run.wordBarId;
 
@@ -149,15 +178,16 @@ export function unitDiffToEvidence(
     return { ref, words };
   });
   const heard = run.heard.filter((t) => !skip(t.id));
-  const ops = align(
+  const { ops, end } = align(
     expected,
     expected.map((u) => name(u.id)),
     heard.map((t) => name(t.id)),
+    openEnd,
   );
 
   const findings = new Map<string, WordFinding>();
   const keyOf = (u: ExpectedUnit) => `${u.ayahIndex}:${u.refWord}`;
-  for (const u of expected) {
+  expected.forEach((u, index) => {
     const key = keyOf(u);
     const f = findings.get(key) ?? {
       total: 0,
@@ -166,10 +196,12 @@ export function unitDiffToEvidence(
       subs: [],
       extra: [],
       prompt: u.prompt,
+      pending: false,
     };
     f.total++;
+    if (openEnd && index >= end) f.pending = true;
     findings.set(key, f);
-  }
+  });
   const low = (h: number) => {
     const c = heard[h]?.confidence;
     return c !== null && c !== undefined && c < LOW_CONFIDENCE;
@@ -200,10 +232,19 @@ export function unitDiffToEvidence(
 
   const mistakes: WordMistake[] = [];
   const complete = heard.length > 0;
+  const reached: number[] = [];
+  const revealedUntil: number[] = [];
   const evidence = ayahs.map((ayah, ayahIndex): AlignedAyahEvidence => {
     const { ref, words } = mapped[ayahIndex]!;
     const base = { ayahKey: ayah.key, referenceText: ayah.text, reviewNeeded: false };
-    if (!ref || !words) return { ...base, complete: false, issues: [] };
+    if (!ref || !words) {
+      reached.push(0);
+      revealedUntil.push(0);
+      return { ...base, complete: false, issues: [] };
+    }
+    let leading = 0;
+    let until = 0;
+    let stillLeading = true;
     const issues: AlignedAyahEvidence["issues"] = [];
     let id = 0;
     let omittedRun: typeof words = [];
@@ -230,6 +271,12 @@ export function unitDiffToEvidence(
     };
     words.forEach((word, refWord) => {
       const f = findings.get(`${ayahIndex}:${refWord}`);
+      if (!f || f.pending) stillLeading = false;
+      else if (stillLeading) {
+        leading++;
+        until = word.wordIndex + 1;
+      }
+      if (f?.pending) return flushOmitted();
       if (!f || f.prompt) return flushOmitted();
       const untouched = f.matched === 0 && f.subs.length === 0;
       if (untouched && f.deleted.length === f.total) {
@@ -265,7 +312,9 @@ export function unitDiffToEvidence(
       });
     });
     flushOmitted();
+    reached.push(leading);
+    revealedUntil.push(until);
     return { ...base, complete, issues };
   });
-  return { evidence, mistakes };
+  return { evidence, mistakes, reached, revealedUntil };
 }

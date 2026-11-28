@@ -153,3 +153,44 @@ describe("unitDiffToEvidence (real capture)", () => {
     expect(report(run(heardIds, broken)).mapped.ayahs[0]?.state).toBe("needs_review");
   });
 });
+
+describe("unitDiffToEvidence (live, open end)", () => {
+  const live = (heard: number[], promptWords = 0) => {
+    const out = unitDiffToEvidence([ayah], run(heard), promptWords, { openEnd: true });
+    return { ...out, mapped: mapAlignedCorrections([ayah], out.evidence) };
+  };
+
+  it("judges only what has been recited and does not call the rest omitted", () => {
+    const r = live(heardIds);
+    expect(r.reached).toEqual([15]);
+    expect(r.evidence[0]?.issues.map((i) => i.wordSpan.start)).toEqual([0, 9, 13]);
+    expect(r.evidence[0]?.issues.some((i) => i.category === "omitted")).toBe(false);
+  });
+
+  it("reveals more words as more is heard, never fewer", () => {
+    const counts = [6, 12, 24, 40, 60, heardIds.length].map(
+      (k) => live(heardIds.slice(0, k)).reached[0]!,
+    );
+    expect(counts).toEqual([...counts].sort((a, b) => a - b));
+    expect(counts[0]).toBe(0);
+    expect(counts[counts.length - 1]).toBe(15);
+  });
+
+  it("keeps a word hidden until all of its sounds have been heard", () => {
+    // Only part of the first word (يَتَوَٰرَىٰ) has been said.
+    expect(live(heardIds.slice(0, 6)).reached[0]).toBe(0);
+  });
+
+  it("shows a fault as soon as its word is reached", () => {
+    const r = live(heardIds.slice(0, 8)); // the whole first word, with its two faults
+    expect(r.reached[0]).toBe(1);
+    expect(r.evidence[0]?.issues[0]?.wordSpan.start).toBe(0);
+    expect(r.evidence[0]?.issues[0]?.category).toBe("substituted");
+  });
+
+  it("has nothing revealed and no faults before anything is heard", () => {
+    const r = live([]);
+    expect(r.reached).toEqual([0]);
+    expect(r.evidence[0]?.issues).toEqual([]);
+  });
+});

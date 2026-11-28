@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { PassageText } from "./ayah-text";
 import { AssessmentStatus, selfAssessmentTone } from "./assessment-status";
 import { RecorderPanel } from "./recorder-panel";
+import { LiveRound } from "./live-round";
 import { QuranLabStatus } from "./quranlab-status";
 import { ModelObservations } from "./model-observations";
 
@@ -33,6 +34,14 @@ export function RoundView({ session, onFinishSession }: RoundViewProps) {
   const [now, setNow] = useState<number | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   useEffect(() => () => { abortRef.current?.abort(); }, []);
+  const [live, setLive] = useState(true);
+  useEffect(() => {
+    try { if (window.localStorage.getItem("hifz:live") === "0") setLive(false); } catch { /* storage unavailable */ }
+  }, []);
+  const toggleLive = (value: boolean) => {
+    setLive(value);
+    try { window.localStorage.setItem("hifz:live", value ? "1" : "0"); } catch { /* storage unavailable */ }
+  };
 
   useEffect(() => {
     setNow(Date.now());
@@ -44,6 +53,7 @@ export function RoundView({ session, onFinishSession }: RoundViewProps) {
   const first = round?.ayahs[0];
   if (!round || !first) return null;
   const prompt = buildPromptExcerpt(first);
+  const promptWordCount = prompt.words.split(/\s+/u).filter(Boolean).length;
   const roundElapsed =
     round.startedAt && now ? (round.finishedAt ?? now) - round.startedAt : 0;
 
@@ -119,7 +129,21 @@ export function RoundView({ session, onFinishSession }: RoundViewProps) {
         </div>
       </section>}
 
-      {!submitted && (
+      {!submitted && continuous && (
+        <label className="flex w-fit items-center gap-2 text-sm text-muted-foreground">
+          <input type="checkbox" checked={live} onChange={(e) => toggleLive(e.target.checked)} />
+          Live correction (beta): words appear as you recite them
+        </label>
+      )}
+      {!submitted && continuous && live && (
+        <LiveRound
+          key={round.index}
+          ayahs={round.ayahs}
+          promptWords={promptWordCount}
+          onDone={(assessment, ms) => submitRound(round.index, { recordingMs: ms, hadRecording: false, assessment })}
+        />
+      )}
+      {!submitted && !(continuous && live) && (
         <>
           {continuous ? (
             <RecorderPanel recorder={recorder} locked={submitting} />
