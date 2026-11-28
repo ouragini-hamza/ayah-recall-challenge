@@ -4,18 +4,21 @@ import type { AssessmentResult } from "@/lib/assessment/adapter";
 import { format, useStrings } from "@/lib/i18n";
 import type { SelfAssessment } from "@/lib/session/types";
 import { cn } from "@/lib/utils";
+import { ModelObservations } from "./model-observations";
 
 export function AssessmentStatus({ result }: { result: AssessmentResult | null }) {
   const t = useStrings();
   if (!result) return null;
   const Icon =
-    result.status === "observed" ? AudioLines : result.status === "not_connected" || result.status === "setup_needed"
-      ? CircleDashed
-      : result.status === "no_recording"
-        ? MicOff
-        : result.status === "error"
-          ? TriangleAlert
-          : CircleCheck;
+    result.status === "observed"
+      ? AudioLines
+      : result.status === "not_connected" || result.status === "setup_needed"
+        ? CircleDashed
+        : result.status === "no_recording"
+          ? MicOff
+          : result.status === "error"
+            ? TriangleAlert
+            : CircleCheck;
   const label =
     result.status === "completed"
       ? format(t.assessment.completed, { provider: result.providerId })
@@ -29,13 +32,18 @@ export function AssessmentStatus({ result }: { result: AssessmentResult | null }
         <Icon className="size-3.5" aria-hidden="true" />
         {label}
       </p>
-      {result.status === "completed" && (
+      {result.status === "completed" && result.transcript && (
         <p className="basis-full text-sm text-muted-foreground">
           <span className="font-medium text-foreground">Heard: </span>
           <span lang="ar" dir="rtl" className="font-arabic">
             {result.transcript || "—"}
           </span>
         </p>
+      )}
+      {result.status === "completed" && result.observation && (
+        <div className="basis-full">
+          <ModelObservations observation={result.observation} />
+        </div>
       )}
     </>
   );

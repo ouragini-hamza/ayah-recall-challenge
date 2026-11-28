@@ -10,6 +10,7 @@ import { mapAlignedCorrections, type PassageCorrections } from "./corrections";
 import { hasQuranLabKey, QuranLabFailure, type QuranLabError } from "./quranlab";
 import { inferRecording, type RawObservation } from "./quranlab-inference";
 import { transcribeRecording } from "./transcriber";
+import { unitDiffToEvidence } from "./unit-diff";
 import { diffToEvidence, diffTranscript } from "./word-diff";
 
 export interface WordMistake {
@@ -33,6 +34,8 @@ export type AssessmentResult =
       /** 0..1 as reported by the provider; never computed locally. */
       accuracy?: number;
       corrections?: PassageCorrections;
+      /** Raw model output, kept only in the live session (for the optional data download). */
+      observation?: RawObservation;
     }
   | { status: "error"; providerId: string; message: string; reason?: QuranLabError };
 
@@ -62,7 +65,10 @@ export const notConnectedProvider: RecitationAssessmentProvider = {
 
 /** TajweedFormer by default; add ?provider=words to the address to use the speech-to-text word comparison. */
 export function getAssessmentProvider(): RecitationAssessmentProvider {
-  if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("provider") === "words")
+  if (
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).get("provider") === "words"
+  )
     return wordDiffProvider;
   return tajweedFormerProvider;
 }
@@ -101,7 +107,10 @@ export const wordDiffProvider: RecitationAssessmentProvider = {
   },
 };
 
-/** Real SDK inference; intentionally does not populate the completed correction contract. */
+/**
+ * TajweedFormer: compares the sounds heard with the expected sounds of each ayah and projects
+ * the differences onto the Uthmani words. Without expected sounds it only reports observations.
+ */
 export const tajweedFormerProvider: RecitationAssessmentProvider = {
   id: "tajweedformer-v4",
   label: "TajweedFormer V4",
@@ -113,7 +122,33 @@ export const tajweedFormerProvider: RecitationAssessmentProvider = {
     if (!audio) return { status: "no_recording", providerId };
     if (!hasQuranLabKey()) return { status: "setup_needed", providerId };
     try {
-      return { status: "observed", providerId, observation: await inferRecording(audio, signal, expected) };
+      const observation = await inferRecording(audio, signal, expected);
+      const { capture } = observation;
+      const first = expected[0];
+      if (!capture.reference || !first) return { status: "observed", providerId, observation };
+      const promptWords = buildPromptExcerpt(first).words.split(/\s+/u).filter(Boolean).length;
+      const { evidence, mistakes } = unitDiffToEvidence(
+        expected,
+        {
+          vocab: capture.vocab,
+          blankId: capture.blankId,
+          wordBarId: capture.wordBarId,
+          reference: capture.reference,
+          heard: observation.tokens.map((token) => ({
+            id: token.id,
+            confidence: token.confidence,
+          })),
+        },
+        promptWords,
+      );
+      return {
+        status: "completed",
+        providerId,
+        transcript: "",
+        mistakes,
+        corrections: mapAlignedCorrections(expected, evidence),
+        observation,
+      };
     } catch (error) {
       const reason = error instanceof QuranLabFailure ? error.reason : "inference";
       return { status: "error", providerId, message: reason, reason };

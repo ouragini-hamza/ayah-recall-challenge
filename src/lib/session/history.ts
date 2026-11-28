@@ -26,12 +26,27 @@ function write(sessions: ExamSession[]) {
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions.slice(0, MAX_SESSIONS)));
 }
 
+function withoutObservation<T extends { observation?: unknown }>(result: T): T {
+  const copy = { ...result };
+  delete copy.observation;
+  return copy;
+}
+
 export function saveSessionToHistory(session: ExamSession) {
   const rest = loadHistory().filter((s) => s.id !== session.id);
   // Raw observations live only in the active session; history retains no audio-derived arrays.
-  const saved: ExamSession = { ...session, rounds: session.rounds.map((round) => ({
-    ...round, assessment: round.assessment?.status === "observed" ? null : round.assessment,
-  })) };
+  const saved: ExamSession = {
+    ...session,
+    rounds: session.rounds.map((round) => ({
+      ...round,
+      assessment:
+        round.assessment?.status === "observed"
+          ? null
+          : round.assessment?.status === "completed"
+            ? withoutObservation(round.assessment)
+            : round.assessment,
+    })),
+  };
   write([saved, ...rest]);
 }
 
