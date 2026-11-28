@@ -45,10 +45,10 @@ export async function inferRecording(audio: Blob, signal?: AbortSignal, ayahs: r
     interrupted = true;
     if (session) cancelTask ??= session.cancel().catch(() => undefined);
   };
-  const hidden = () => { if (document.hidden) cancel(); };
-  const ensureActive = () => { if (interrupted || signal?.aborted || document.hidden) throw new QuranLabFailure("interrupted"); };
+  // The recording is already complete and is decoded offline, so a hidden tab no longer cancels it;
+  // only the user's cancel button or leaving the round does.
+  const ensureActive = () => { if (interrupted || signal?.aborted) throw new QuranLabFailure("interrupted"); };
   signal?.addEventListener("abort", cancel);
-  document.addEventListener("visibilitychange", hidden);
   try {
     ensureActive();
     const model = await quranLab.load();
@@ -115,7 +115,6 @@ export async function inferRecording(audio: Blob, signal?: AbortSignal, ayahs: r
     if (context) await context.close().catch(() => undefined);
     await cancelTask;
     signal?.removeEventListener("abort", cancel);
-    document.removeEventListener("visibilitychange", hidden);
     active = false;
   }
 }
