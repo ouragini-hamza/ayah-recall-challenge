@@ -36,6 +36,7 @@ describe("Local recording inference lifecycle", () => {
       reference: null,
       referenceError: "model.reference is null for this build",
     });
+    expect(result.capture.heads["conf"]).toEqual({ frameMs: 20, frames: 1, classes: 1, values: [0.8] });
     expect(result).not.toHaveProperty("corrections");
     expect(result).not.toHaveProperty("accuracy");
     expect(cancel).toHaveBeenCalled(); expect(close).toHaveBeenCalledTimes(1);

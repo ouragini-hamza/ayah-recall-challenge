@@ -19,6 +19,8 @@ export interface RawObservation {
     frames: [number, number, number][];
     reference: { ayahKey: string; units: number[]; words: number[]; wordCount: number }[] | null;
     referenceError: string | null;
+    /** Full head outputs (row-major frames x classes, rounded) so scoring can be developed offline. */
+    heads: Record<string, { frameMs: number; frames: number; classes: number; values: number[] }>;
   };
   calibration: { context: string; data: Readonly<Record<string, unknown>> | null } | null;
 }
@@ -91,6 +93,17 @@ export async function inferRecording(audio: Blob, signal?: AbortSignal, ayahs: r
     } else if (!model.reference) {
       referenceError = "model.reference is null for this build";
     }
+    const fullHeads: RawObservation["capture"]["heads"] = {};
+    for (const headName of heads.names) {
+      const head = heads.get(headName);
+      if (head && headName !== "id_log_probs")
+        fullHeads[headName] = {
+          frameMs: head.frameMs,
+          frames: head.frames,
+          classes: head.classes,
+          values: Array.from(head.values, (v) => Math.round(v * 1000) / 1000),
+        };
+    }
     const capture: RawObservation["capture"] = {
       vocab: Array.from({ length: model.tokens.count }, (_, id) => model.tokens.name(id)),
       blankId: model.tokens.blank,
@@ -99,6 +112,7 @@ export async function inferRecording(audio: Blob, signal?: AbortSignal, ayahs: r
       frames: latest.frames.map((frame) => [frame.top1, round(frame.top1LogProb), round(frame.margin)]),
       reference,
       referenceError,
+      heads: fullHeads,
     };
     return {
       capture,
