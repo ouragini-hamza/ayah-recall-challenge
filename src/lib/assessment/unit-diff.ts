@@ -136,6 +136,17 @@ function align(
   return { ops: ops.reverse(), end };
 }
 
+export interface WordMeta {
+  ayahIndex: number;
+  refWord: number;
+  /** Index into sourceWords(ayah.text), the contract's indexing. */
+  wordIndex: number;
+  text: string;
+  /** The word's expected sounds (word bars excluded). */
+  ids: number[];
+  status: "recited" | "omitted" | "pending" | "prompt_recited" | "prompt_skipped" | "unknown";
+}
+
 interface WordFinding {
   total: number;
   matched: number;
@@ -155,6 +166,8 @@ export function unitDiffToEvidence(
 ): {
   evidence: AlignedAyahEvidence[];
   mistakes: WordMistake[];
+  /** Every word of the mapped ayahs, in order, with its expected sounds and what became of it. */
+  wordsMeta: WordMeta[];
   /** Leading real words fully reached, per ayah. */
   reached: number[];
   /** Live: source tokens before this index (words, marks, Basmalah) may be shown, per ayah. */
@@ -166,6 +179,7 @@ export function unitDiffToEvidence(
 
   // Expected units across the whole passage, in order, without word bars.
   const expected: ExpectedUnit[] = [];
+  const idsByWord = new Map<string, number[]>();
   const mapped = ayahs.map((ayah, ayahIndex) => {
     const ref = run.reference.find((r) => r.ayahKey === ayah.key);
     const words = ref ? alignableWords(ayah, ref.wordCount) : null;
@@ -174,6 +188,8 @@ export function unitDiffToEvidence(
         if (skip(id)) return;
         const refWord = ref.words[k] ?? 0;
         expected.push({ ayahIndex, refWord, id, prompt: ayahIndex === 0 && refWord < promptWords });
+        const key = `${ayahIndex}:${refWord}`;
+        idsByWord.set(key, [...(idsByWord.get(key) ?? []), id]);
       });
     return { ref, words };
   });
@@ -234,6 +250,7 @@ export function unitDiffToEvidence(
   const complete = heard.length > 0;
   const reached: number[] = [];
   const revealedUntil: number[] = [];
+  const wordsMeta: WordMeta[] = [];
   const evidence = ayahs.map((ayah, ayahIndex): AlignedAyahEvidence => {
     const { ref, words } = mapped[ayahIndex]!;
     const base = { ayahKey: ayah.key, referenceText: ayah.text, reviewNeeded: false };
@@ -271,6 +288,26 @@ export function unitDiffToEvidence(
     };
     words.forEach((word, refWord) => {
       const f = findings.get(`${ayahIndex}:${refWord}`);
+      const wholeWordMissing =
+        !!f && f.matched === 0 && f.subs.length === 0 && f.deleted.length === f.total;
+      wordsMeta.push({
+        ayahIndex,
+        refWord,
+        wordIndex: word.wordIndex,
+        text: word.text,
+        ids: idsByWord.get(`${ayahIndex}:${refWord}`) ?? [],
+        status: !f
+          ? "unknown"
+          : f.pending
+            ? "pending"
+            : f.prompt
+              ? f.matched > 0
+                ? "prompt_recited"
+                : "prompt_skipped"
+              : wholeWordMissing
+                ? "omitted"
+                : "recited",
+      });
       if (!f || f.pending) stillLeading = false;
       else if (stillLeading) {
         leading++;
@@ -316,5 +353,7 @@ export function unitDiffToEvidence(
     revealedUntil.push(until);
     return { ...base, complete, issues };
   });
-  return { evidence, mistakes, reached, revealedUntil };
+  return { evidence, mistakes, wordsMeta, reached, revealedUntil };
 }
+
+export type UnitDiffResult = ReturnType<typeof unitDiffToEvidence>;

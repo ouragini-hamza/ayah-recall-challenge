@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { AssessmentResult } from "@/lib/assessment/adapter";
 import { mapAlignedCorrections, type AlignedAyahEvidence } from "@/lib/assessment/corrections";
+import { headSetFrom, judgeFinal } from "@/lib/assessment/final-judge";
 import { quranLab } from "@/lib/assessment/quranlab";
 import {
   unitDiffToEvidence,
@@ -150,15 +151,27 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
     setPhase("finishing");
     try {
       let tokens = s.lastTokens;
+      let headSet: ReturnType<typeof headSetFrom> = null;
       try {
         const heads = await session.finish();
         const decoded = heads.decoded();
         if (decoded) tokens = decoded.tokens.map((t) => ({ id: t.id, confidence: t.confidence }));
+        headSet = headSetFrom((name) => heads.get(name));
       } catch (e) {
         console.error("[live] finish failed, using what was heard", e);
       }
       s.session = null;
-      const { evidence, mistakes } = unitDiffToEvidence(ayahs, runFor(tokens), promptWords);
+      const model = s.model;
+      const calibration = model?.calibration
+        ? model.calibration.context(model.defaultContext)
+        : null;
+      const { evidence, mistakes, method } = judgeFinal(
+        ayahs,
+        runFor(tokens),
+        promptWords,
+        headSet,
+        calibration,
+      );
       onDone(
         {
           status: "completed",
@@ -166,6 +179,7 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
           transcript: "",
           mistakes,
           corrections: mapAlignedCorrections(ayahs, evidence),
+          method,
         },
         Date.now() - s.startedAt,
       );

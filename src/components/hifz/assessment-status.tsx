@@ -32,6 +32,13 @@ export function AssessmentStatus({ result }: { result: AssessmentResult | null }
         <Icon className="size-3.5" aria-hidden="true" />
         {label}
       </p>
+      {result.status === "completed" && result.method && (
+        <p className="basis-full text-xs text-muted-foreground">
+          {result.method === "readout"
+            ? "Judged with Quran Lab's word readout (beginner sensitivity)."
+            : "Judged by comparing the sounds heard with the expected sounds."}
+        </p>
+      )}
       {result.status === "completed" && result.transcript && (
         <p className="basis-full text-sm text-muted-foreground">
           <span className="font-medium text-foreground">Heard: </span>

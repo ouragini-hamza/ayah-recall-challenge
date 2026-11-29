@@ -10,7 +10,7 @@ import { mapAlignedCorrections, type PassageCorrections } from "./corrections";
 import { hasQuranLabKey, QuranLabFailure, type QuranLabError } from "./quranlab";
 import { inferRecording, type RawObservation } from "./quranlab-inference";
 import { transcribeRecording } from "./transcriber";
-import { unitDiffToEvidence } from "./unit-diff";
+import { headSetFrom, judgeFinal, type JudgeMethod } from "./final-judge";
 import { diffToEvidence, diffTranscript } from "./word-diff";
 
 export interface WordMistake {
@@ -34,6 +34,8 @@ export type AssessmentResult =
       /** 0..1 as reported by the provider; never computed locally. */
       accuracy?: number;
       corrections?: PassageCorrections;
+      /** How the faults were found: Quran Lab's word readout, or the plain sound comparison. */
+      method?: JudgeMethod;
       /** Raw model output, kept only in the live session (for the optional data download). */
       observation?: RawObservation;
     }
@@ -127,7 +129,7 @@ export const tajweedFormerProvider: RecitationAssessmentProvider = {
       const first = expected[0];
       if (!capture.reference || !first) return { status: "observed", providerId, observation };
       const promptWords = buildPromptExcerpt(first).words.split(/\s+/u).filter(Boolean).length;
-      const { evidence, mistakes } = unitDiffToEvidence(
+      const { evidence, mistakes, method } = judgeFinal(
         expected,
         {
           vocab: capture.vocab,
@@ -140,6 +142,8 @@ export const tajweedFormerProvider: RecitationAssessmentProvider = {
           })),
         },
         promptWords,
+        headSetFrom((name) => capture.heads[name] ?? null),
+        observation.calibration?.data,
       );
       return {
         status: "completed",
@@ -147,6 +151,7 @@ export const tajweedFormerProvider: RecitationAssessmentProvider = {
         transcript: "",
         mistakes,
         corrections: mapAlignedCorrections(expected, evidence),
+        method,
         observation,
       };
     } catch (error) {
