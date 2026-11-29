@@ -239,26 +239,30 @@ export function applyWordReadout(
   scores: Map<string, WordScore>;
 } | null {
   if (!heads) return null;
-  const included = base.wordsMeta.filter(
-    (w) => (w.status === "recited" || w.status === "prompt_recited") && w.ids.length > 0,
-  );
-  if (included.length === 0) return null;
+  // Everything the learner said is in the audio, including attempts they later re-read, so every
+  // attempt is part of the scored path; a word is judged by the last time it was said.
+  const parts = base.attempts.flat().filter((part) => part.ids.length > 0);
+  if (parts.length === 0) return null;
   const al = alphabetFrom(run.vocab, run.blankId, run.wordBarId);
   const scored = scoreWords(
     heads,
     al,
-    included.map((w) => w.ids),
+    parts.map((part) => part.ids),
     options.fusion,
   );
   if (!scored) return null;
+  const lastPart = new Map<string, number>();
+  parts.forEach((part, k) => lastPart.set(`${part.ayahIndex}:${part.refWord}`, k));
   const name = (id: number) => run.vocab[id] ?? `#${id}`;
   const scores = new Map<string, WordScore>();
   const flagged = new Map<number, AlignedAyahEvidence["issues"]>();
   const mistakes: WordMistake[] = base.mistakes.filter((m) => m.kind === "missed");
-  included.forEach((meta, k) => {
+  for (const meta of base.wordsMeta) {
+    const k = lastPart.get(`${meta.ayahIndex}:${meta.refWord}`);
+    if (k === undefined) continue;
     const result = scored[k]!;
     scores.set(`${meta.ayahIndex}:${meta.refWord}`, result);
-    if (meta.status !== "recited" || !result.best || result.score < options.tau) return;
+    if (meta.status !== "recited" || !result.best || result.score < options.tau) continue;
     const list = flagged.get(meta.ayahIndex) ?? [];
     list.push({
       id: `r${meta.ayahIndex}-${meta.refWord}`,
@@ -275,7 +279,7 @@ export function applyWordReadout(
       expected: meta.text,
       kind: "substituted",
     });
-  });
+  }
   const evidence = base.evidence.map((ayah, ayahIndex) => ({
     ...ayah,
     issues: [

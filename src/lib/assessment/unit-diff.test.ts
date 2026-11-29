@@ -194,3 +194,53 @@ describe("unitDiffToEvidence (live, open end)", () => {
     expect(r.evidence[0]?.issues).toEqual([]);
   });
 });
+
+describe("going back to re-read", () => {
+  /** Expected sounds of words a..b (inclusive) of 16:59, without word bars. */
+  const said = (a: number, b: number) =>
+    units.filter((id, i) => id !== 1 && words[i]! >= a && words[i]! <= b);
+  const closed = (heard: number[]) => {
+    const out = unitDiffToEvidence([ayah], run(heard), 0);
+    return { ...out, mapped: mapAlignedCorrections([ayah], out.evidence) };
+  };
+
+  it("does not count a re-read stretch as wrong words", () => {
+    // Words 0-4, then back to word 2 and on to word 8.
+    const r = closed([...said(0, 4), ...said(2, 8)]);
+    expect(r.attempts).toHaveLength(2);
+    const upToEight = r.evidence[0]!.issues.filter(
+      (i) => i.wordSpan.start <= 8 && i.category !== "omitted",
+    );
+    expect(upToEight).toEqual([]);
+    expect(r.wordsMeta.slice(0, 9).every((w) => w.status === "recited")).toBe(true);
+  });
+
+  it("counts the latest reading of a word, so a corrected slip is not held against the learner", () => {
+    const slip = said(3, 3).map((id, k) => (k === 0 ? 3 : id)); // word 3 said with a wrong first letter
+    const r = closed([...said(0, 2), ...slip, ...said(3, 7)]);
+    expect(r.attempts).toHaveLength(2);
+    expect(r.evidence[0]!.issues.filter((i) => i.category !== "omitted")).toEqual([]);
+  });
+
+  it("still flags a slip that is never corrected", () => {
+    const slip = said(3, 3).map((id, k) => (k === 0 ? 3 : id));
+    const r = closed([...said(0, 2), ...slip, ...said(4, 7)]);
+    expect(r.attempts).toHaveLength(1);
+    expect(r.evidence[0]!.issues.some((i) => i.wordSpan.start === 3)).toBe(true);
+  });
+
+  it("live: going back does not reveal new words or hide revealed ones", () => {
+    const live = (heard: number[]) => unitDiffToEvidence([ayah], run(heard), 0, { openEnd: true });
+    const before = live(said(0, 5));
+    const after = live([...said(0, 5), ...said(3, 4)]);
+    expect(before.reached[0]).toBe(6);
+    expect(after.reached[0]).toBe(6);
+    expect(after.revealedUntil[0]).toBe(before.revealedUntil[0]);
+    expect(after.evidence[0]!.issues).toEqual([]);
+  });
+
+  it("live: reading on after going back reveals the next words", () => {
+    const live = (heard: number[]) => unitDiffToEvidence([ayah], run(heard), 0, { openEnd: true });
+    expect(live([...said(0, 5), ...said(3, 7)]).reached[0]).toBe(8);
+  });
+});

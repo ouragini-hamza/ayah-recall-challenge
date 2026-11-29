@@ -39,7 +39,12 @@ interface ExpectedUnit {
 type Op =
   | { type: "match" | "sub"; e: number; h: number }
   | { type: "del"; e: number }
-  | { type: "ins"; h: number };
+  | { type: "ins"; h: number }
+  /** The learner went back and started again from an earlier word. */
+  | { type: "jump"; from: number; to: number };
+
+/** Cost of going back to re-read from an earlier word: cheaper than reading several sounds wrongly. */
+export const RESTART_PENALTY = 1.5;
 
 const isVowel = (name: string) => VOWELS.has(name);
 const vowelBase = (name: string) => name.charAt(0);
@@ -59,16 +64,16 @@ function alignableWords(ayah: Ayah, wordCount: number) {
 }
 
 function align(
-  allExpected: readonly ExpectedUnit[],
-  allNames: readonly string[],
+  expected: readonly ExpectedUnit[],
+  expectedNames: readonly string[],
   heardNames: readonly string[],
   openEnd: boolean,
+  wordStart: readonly boolean[],
 ): { ops: Op[]; end: number } {
   const m = heardNames.length;
   // Live: the learner has only reached part of the passage, so only look a little past the sounds heard.
-  const n = openEnd ? Math.min(allExpected.length, Math.ceil(m * 1.4) + 40) : allExpected.length;
-  const expected = allExpected;
-  const expectedNames = allNames;
+  const n = openEnd ? Math.min(expected.length, Math.ceil(m * 1.4) + 40) : expected.length;
+  const W = m + 1;
   const pair = (e: string, h: string) => {
     if (e === h) return 0;
     if (isVowel(e) && isVowel(h)) return vowelBase(e) === vowelBase(h) ? 0.6 : 1;
@@ -76,52 +81,102 @@ function align(
     return 1.8;
   };
   const delCost = (i: number) => (expected[i]!.prompt ? 0 : 1);
-  const cost: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));
-  for (let i = 1; i <= n; i++) cost[i]![0] = cost[i - 1]![0]! + delCost(i - 1);
-  for (let j = 1; j <= m; j++) cost[0]![j] = j;
-  for (let i = 1; i <= n; i++) {
-    for (let j = 1; j <= m; j++) {
-      cost[i]![j] = Math.min(
-        cost[i - 1]![j - 1]! + pair(expectedNames[i - 1]!, heardNames[j - 1]!),
-        cost[i - 1]![j]! + delCost(i - 1),
-        cost[i]![j - 1]! + 1,
-      );
-    }
-  }
-  const ops: Op[] = [];
   const EPS = 1e-9;
+  // bp: how the plain (pre-restart) value of a state was reached: 0 match/sub, 1 delete, 2 insert.
+  const bp = new Uint8Array((n + 1) * W);
+  // jumpFrom: set when going back to this word start (after the heard sounds so far) is cheaper.
+  const jumpFrom = new Int32Array((n + 1) * W).fill(-1);
+  let post = new Float64Array(n + 1);
+  const pre = new Float64Array(n + 1);
+  for (let i = 1; i <= n; i++) {
+    pre[i] = pre[i - 1]! + delCost(i - 1);
+    bp[i * W] = 1;
+    post[i] = pre[i]!;
+  }
+  for (let j = 1; j <= m; j++) {
+    pre[0] = post[0]! + 1;
+    bp[j] = 2;
+    for (let i = 1; i <= n; i++) {
+      const diag = post[i - 1]! + pair(expectedNames[i - 1]!, heardNames[j - 1]!);
+      const del = pre[i - 1]! + delCost(i - 1);
+      const ins = post[i]! + 1;
+      let best = diag;
+      let how = 0;
+      // On a tie prefer deleting the expected sound, so heard sounds are matched at the earliest place
+      // rather than being paired with identical sounds far later in the passage at the same cost.
+      if (del <= best + EPS) {
+        best = del;
+        how = 1;
+      }
+      if (ins < best - EPS) {
+        best = ins;
+        how = 2;
+      }
+      pre[i] = best;
+      bp[i * W + j] = how;
+    }
+    // Restart: from anywhere further on, go back to the start of an earlier word.
+    const next = new Float64Array(n + 1);
+    let suffixMin = Number.POSITIVE_INFINITY;
+    let suffixArg = -1;
+    for (let i = n; i >= 0; i--) {
+      let value = pre[i]!;
+      if (i > 0 && wordStart[i] === true && suffixArg > i) {
+        const viaJump = suffixMin + RESTART_PENALTY;
+        if (viaJump < value - EPS) {
+          value = viaJump;
+          jumpFrom[i * W + j] = suffixArg;
+        }
+      }
+      next[i] = value;
+      if (pre[i]! < suffixMin) {
+        suffixMin = pre[i]!;
+        suffixArg = i;
+      }
+    }
+    post = next;
+  }
   let end = n;
   if (openEnd) {
     // Everything heard is explained by an expected prefix; the rest is simply not recited yet (no cost).
     // Ties prefer the shorter prefix so words are never claimed as reached without evidence.
-    let best = cost[0]![m]!;
+    let best = post[0]!;
     end = 0;
     for (let k = 1; k <= n; k++) {
-      const candidate = cost[k]![m]!;
-      if (candidate < best - EPS) {
-        best = candidate;
+      if (post[k]! < best - EPS) {
+        best = post[k]!;
         end = k;
       }
     }
   }
+  const ops: Op[] = [];
   let i = end;
   let j = m;
+  let viaPost = true;
   while (i > 0 || j > 0) {
-    if (i > 0 && j > 0) {
-      const p = pair(expectedNames[i - 1]!, heardNames[j - 1]!);
-      if (Math.abs(cost[i]![j]! - (cost[i - 1]![j - 1]! + p)) < EPS) {
-        ops.push({ type: p === 0 ? "match" : "sub", e: i - 1, h: j - 1 });
-        i--;
-        j--;
-        continue;
-      }
+    const idx = i * W + j;
+    if (viaPost && j > 0 && jumpFrom[idx]! >= 0) {
+      const from = jumpFrom[idx]!;
+      ops.push({ type: "jump", from, to: i });
+      i = from;
+      viaPost = false;
+      continue;
     }
-    if (i > 0 && Math.abs(cost[i]![j]! - (cost[i - 1]![j]! + delCost(i - 1))) < EPS) {
+    const how = j === 0 ? 1 : i === 0 ? 2 : bp[idx]!;
+    if (how === 0) {
+      const p = pair(expectedNames[i - 1]!, heardNames[j - 1]!);
+      ops.push({ type: p === 0 ? "match" : "sub", e: i - 1, h: j - 1 });
+      i--;
+      j--;
+      viaPost = true;
+    } else if (how === 1) {
       ops.push({ type: "del", e: i - 1 });
       i--;
+      viaPost = false;
     } else {
       ops.push({ type: "ins", h: j - 1 });
       j--;
+      viaPost = true;
     }
   }
   return { ops: ops.reverse(), end };
@@ -136,6 +191,16 @@ export interface WordMeta {
   /** The word's expected sounds (word bars excluded). */
   ids: number[];
   status: "recited" | "omitted" | "pending" | "prompt_recited" | "prompt_skipped" | "unknown";
+}
+
+/** The part of a word the learner said in one attempt (an attempt ends when they go back to re-read). */
+export interface AttemptPart {
+  ayahIndex: number;
+  refWord: number;
+  /** Expected sounds of the part, in order. */
+  ids: number[];
+  /** Every sound of the word was covered in this attempt. */
+  complete: boolean;
 }
 
 interface WordFinding {
@@ -159,6 +224,8 @@ export function unitDiffToEvidence(
   mistakes: WordMistake[];
   /** Every word of the mapped ayahs, in order, with its expected sounds and what became of it. */
   wordsMeta: WordMeta[];
+  /** What was said in each attempt, in the order it was said (more than one when the learner re-read). */
+  attempts: AttemptPart[][];
   /** Leading real words fully reached, per ayah. */
   reached: number[];
   /** Live: source tokens before this index (words, marks, Basmalah) may be shown, per ayah. */
@@ -170,6 +237,7 @@ export function unitDiffToEvidence(
 
   // Expected units across the whole passage, in order, without word bars.
   const expected: ExpectedUnit[] = [];
+  const wordStart: boolean[] = [];
   const idsByWord = new Map<string, number[]>();
   const mapped = ayahs.map((ayah, ayahIndex) => {
     const ref = run.reference.find((r) => r.ayahKey === ayah.key);
@@ -178,6 +246,8 @@ export function unitDiffToEvidence(
       ref.units.forEach((id, k) => {
         if (skip(id)) return;
         const refWord = ref.words[k] ?? 0;
+        const last = expected[expected.length - 1];
+        wordStart.push(!last || last.ayahIndex !== ayahIndex || last.refWord !== refWord);
         expected.push({ ayahIndex, refWord, id, prompt: ayahIndex === 0 && refWord < promptWords });
         const key = `${ayahIndex}:${refWord}`;
         idsByWord.set(key, [...(idsByWord.get(key) ?? []), id]);
@@ -185,12 +255,19 @@ export function unitDiffToEvidence(
     return { ref, words };
   });
   const heard = run.heard.filter((t) => !skip(t.id));
-  const { ops, end } = align(
+  const { ops } = align(
     expected,
     expected.map((u) => name(u.id)),
     heard.map((t) => name(t.id)),
     openEnd,
+    wordStart,
   );
+  // Furthest sound reached in any attempt: going back to re-read must not un-reach later words.
+  let reachedEnd = 0;
+  for (const op of ops) {
+    if (op.type === "jump") reachedEnd = Math.max(reachedEnd, op.from);
+    else if (op.type !== "ins") reachedEnd = Math.max(reachedEnd, op.e + 1);
+  }
 
   const findings = new Map<string, WordFinding>();
   const keyOf = (u: ExpectedUnit) => `${u.ayahIndex}:${u.refWord}`;
@@ -206,7 +283,7 @@ export function unitDiffToEvidence(
       pending: false,
     };
     f.total++;
-    if (openEnd && index >= end) f.pending = true;
+    if (openEnd && index >= reachedEnd) f.pending = true;
     findings.set(key, f);
   });
   const low = (h: number) => {
@@ -215,12 +292,40 @@ export function unitDiffToEvidence(
   };
   let previous: ExpectedUnit | null = null;
   const pendingInsertions: { h: number }[] = [];
+  // Each time the learner goes back and re-reads, a word's earlier findings are replaced by the latest.
+  let attempt = 0;
+  const attemptOf = new Map<string, number>();
+  const attemptParts: Map<string, { units: number[]; said: boolean }>[] = [new Map()];
   const flushInsertions = (target: ExpectedUnit) => {
     for (const ins of pendingInsertions.splice(0)) {
       findings.get(keyOf(target))?.extra.push({ heard: name(heard[ins.h]!.id), low: low(ins.h) });
     }
   };
+  const touch = (unitIndex: number, said: boolean) => {
+    const unit = expected[unitIndex]!;
+    const key = keyOf(unit);
+    const f = findings.get(key)!;
+    if (attemptOf.get(key) !== attempt) {
+      f.matched = 0;
+      f.deleted = [];
+      f.subs = [];
+      f.extra = [];
+      attemptOf.set(key, attempt);
+    }
+    const part = attemptParts[attempt]!.get(key) ?? { units: [], said: false };
+    part.units.push(unitIndex);
+    part.said ||= said;
+    attemptParts[attempt]!.set(key, part);
+    return f;
+  };
   for (const op of ops) {
+    if (op.type === "jump") {
+      attempt++;
+      attemptParts.push(new Map());
+      previous = null;
+      pendingInsertions.length = 0;
+      continue;
+    }
     if (op.type === "ins") {
       if (previous)
         findings.get(keyOf(previous))?.extra.push({ heard: name(heard[op.h]!.id), low: low(op.h) });
@@ -228,14 +333,27 @@ export function unitDiffToEvidence(
       continue;
     }
     const unit = expected[op.e]!;
+    const f = touch(op.e, op.type !== "del");
     if (pendingInsertions.length) flushInsertions(unit);
-    const f = findings.get(keyOf(unit))!;
     if (op.type === "match") f.matched++;
     else if (op.type === "sub")
       f.subs.push({ expected: name(unit.id), heard: name(heard[op.h]!.id), low: low(op.h) });
     else f.deleted.push(name(unit.id));
     previous = unit;
   }
+  const attempts: AttemptPart[][] = attemptParts.map((parts) =>
+    [...parts.entries()]
+      .filter(([, part]) => part.said)
+      .map(([key, part]) => {
+        const [a, w] = key.split(":").map(Number) as [number, number];
+        return {
+          ayahIndex: a,
+          refWord: w,
+          ids: part.units.sort((x, y) => x - y).map((u) => expected[u]!.id),
+          complete: part.units.length === findings.get(key)!.total,
+        };
+      }),
+  );
 
   const mistakes: WordMistake[] = [];
   const complete = heard.length > 0;
@@ -344,7 +462,7 @@ export function unitDiffToEvidence(
     revealedUntil.push(until);
     return { ...base, complete, issues };
   });
-  return { evidence, mistakes, wordsMeta, reached, revealedUntil };
+  return { evidence, mistakes, wordsMeta, attempts, reached, revealedUntil };
 }
 
 export type UnitDiffResult = ReturnType<typeof unitDiffToEvidence>;
