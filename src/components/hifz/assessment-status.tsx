@@ -33,10 +33,10 @@ export function AssessmentStatus({ result }: { result: AssessmentResult | null }
         {label}
       </p>
       {result.status === "completed" && result.method && (
-        <p className="basis-full text-xs text-muted-foreground">
+        <p lang="ar" dir="rtl" className="basis-full text-xs text-muted-foreground">
           {result.method === "readout"
-            ? "Judged with Quran Lab's word readout (beginner sensitivity)."
-            : "Judged by comparing the sounds heard with the expected sounds."}
+            ? "تم التصحيح بطريقة Quran Lab الرسمية (حساسية المبتدئ)."
+            : "تمت مقارنة الأصوات المسموعة بالأصوات المتوقعة."}
         </p>
       )}
       {result.status === "completed" && result.transcript && (

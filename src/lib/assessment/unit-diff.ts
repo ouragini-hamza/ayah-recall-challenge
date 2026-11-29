@@ -6,6 +6,7 @@ import type { Ayah } from "@/lib/quran/types";
 import { normalizeWord } from "./arabic";
 import { sourceWords, type AlignedAyahEvidence } from "./corrections";
 import type { WordMistake } from "./adapter";
+import { extraMessage, missingMessage, notRecitedMessage, swapMessage } from "./messages-ar";
 
 /** A differing sound heard with less confidence than this is flagged for review, not as a certain fault. */
 export const LOW_CONFIDENCE = 0.85;
@@ -42,16 +43,6 @@ type Op =
 
 const isVowel = (name: string) => VOWELS.has(name);
 const vowelBase = (name: string) => name.charAt(0);
-const isLong = (name: string) => name.length === 2;
-
-function describeSwap(expected: string, heard: string) {
-  if (isVowel(expected) && isVowel(heard)) {
-    if (vowelBase(expected) === vowelBase(heard))
-      return `Vowel length: expected ${isLong(expected) ? "long" : "short"} “${expected}”, heard ${isLong(heard) ? "long" : "short"} “${heard}”.`;
-    return `Vowel: expected “${expected}”, heard “${heard}”.`;
-  }
-  return `Expected “${expected}”, heard “${heard}”.`;
-}
 
 /** Real words of an ayah in the contract's indexing (mark-only tokens such as waqf signs are skipped). */
 function alignableWords(ayah: Ayah, wordCount: number) {
@@ -273,7 +264,7 @@ export function unitDiffToEvidence(
         id: `u${ayahIndex}-${++id}`,
         category: "omitted",
         wordSpan: { start: first.wordIndex, end: last.wordIndex + 1 },
-        explanation: `Not recited: ${omittedRun.map((w) => w.text).join(" ")}`,
+        explanation: notRecitedMessage(omittedRun.map((w) => w.text)),
         confidence: null,
         reviewNeeded: false,
       });
@@ -329,9 +320,9 @@ export function unitDiffToEvidence(
           ? "pronunciation"
           : "inserted_repeated";
       const parts = [
-        ...f.subs.map((s) => describeSwap(s.expected, s.heard)),
-        ...(f.deleted.length ? [`Not heard: ${f.deleted.join(" ")}.`] : []),
-        ...(f.extra.length ? [`Extra sound heard: ${f.extra.map((x) => x.heard).join(" ")}.`] : []),
+        ...f.subs.map((s) => swapMessage(s.expected, s.heard)),
+        ...(f.deleted.length ? [missingMessage(f.deleted)] : []),
+        ...(f.extra.length ? [extraMessage(f.extra.map((x) => x.heard))] : []),
       ];
       issues.push({
         id: `u${ayahIndex}-${++id}`,

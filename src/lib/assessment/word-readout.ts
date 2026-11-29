@@ -18,6 +18,7 @@ import type { Ayah } from "@/lib/quran/types";
 import type { AlignedAyahEvidence } from "./corrections";
 import type { WordMistake } from "./adapter";
 import { ctcAlign, ctcLogLik, logAddExp, NEG, type Posteriors } from "./ctc";
+import { extraMessage, missingMessage, swapMessage } from "./messages-ar";
 import type { UnitDiffResult, UnitRun } from "./unit-diff";
 
 export interface Fusion {
@@ -207,24 +208,17 @@ export function scoreWords(
   });
 }
 
-function describeEdit(edit: Edit, score: number, name: (id: number) => string) {
-  const s = score.toFixed(1);
+/** What the learner did, in Arabic: the edit that explains the audio best is what was actually said. */
+function describeEdit(edit: Edit, name: (id: number) => string) {
   switch (edit.kind) {
     case "cons_sub":
-      return `The audio fits “${name(edit.to!)}” better than “${name(edit.from)}” (score ${s}).`;
-    case "vowel_sub": {
-      const f = name(edit.from);
-      const t = name(edit.to!);
-      return f.charAt(0) === t.charAt(0)
-        ? `Vowel length: the audio fits ${t.length === 2 ? "long" : "short"} “${t}” better than “${f}” (score ${s}).`
-        : `The audio fits vowel “${t}” better than “${f}” (score ${s}).`;
-    }
+    case "vowel_sub":
+      return swapMessage(name(edit.from), name(edit.to!));
     case "cons_del":
-      return `The audio fits better without “${name(edit.from)}” (score ${s}).`;
     case "vowel_del":
-      return `The audio fits better without the vowel “${name(edit.from)}” (score ${s}).`;
+      return missingMessage([name(edit.from)]);
     case "vowel_ins":
-      return `The audio fits better with an extra “${name(edit.to!)}” after “${name(edit.from)}” (score ${s}).`;
+      return extraMessage([name(edit.to!)], name(edit.from));
   }
 }
 
@@ -270,7 +264,7 @@ export function applyWordReadout(
       id: `r${meta.ayahIndex}-${meta.refWord}`,
       category: result.best.kind === "cons_sub" ? "substituted" : "pronunciation",
       wordSpan: { start: meta.wordIndex, end: meta.wordIndex + 1 },
-      explanation: describeEdit(result.best, result.score, name),
+      explanation: describeEdit(result.best, name),
       confidence: null,
       reviewNeeded: false,
     });

@@ -95,14 +95,14 @@ describe("unitDiffToEvidence (real capture)", () => {
     const issues = r.evidence[0]!.issues;
     // First word: ي heard as ل, و not heard.
     expect(issueAt(r, 0)?.category).toBe("substituted");
-    expect(issueAt(r, 0)?.explanation).toContain("Expected “ي”, heard “ل”");
-    expect(issueAt(r, 0)?.explanation).toContain("Not heard: و");
+    expect(issueAt(r, 0)?.explanation).toContain("نطقتَ «ل» بدل «ي»");
+    expect(issueAt(r, 0)?.explanation).toContain("لم تنطق «و»");
     // أَيُمْسِكُهُۥ (source word 9): short u heard long.
     expect(issueAt(r, 9)?.category).toBe("pronunciation");
-    expect(issueAt(r, 9)?.explanation).toContain("Vowel length");
+    expect(issueAt(r, 9)?.explanation).toContain("لكنك مددتها");
     // يَدُسُّهُۥ (source word 13): a short vowel not heard.
     expect(issueAt(r, 13)?.category).toBe("pronunciation");
-    expect(issueAt(r, 13)?.explanation).toContain("Not heard: u");
+    expect(issueAt(r, 13)?.explanation).toContain("لم تنطق الضمة");
     // The recitation stopped after فِى ٱلتُّرَابِ: the rest is reported as one omitted span.
     const tail = issueAt(r, 17);
     expect(tail?.category).toBe("omitted");
@@ -131,7 +131,7 @@ describe("unitDiffToEvidence (real capture)", () => {
     const extra = [...perfect.slice(0, 13), 3, ...perfect.slice(13)]; // an extra ب after the first word
     const r = report(run(extra));
     expect(r.evidence[0]?.issues).toHaveLength(1);
-    expect(r.evidence[0]?.issues[0]?.explanation).toContain("Extra sound heard");
+    expect(r.evidence[0]?.issues[0]?.explanation).toContain("زدتَ");
   });
 
   it("asks for review when the differing sound was heard with low confidence", () => {

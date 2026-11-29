@@ -228,7 +228,7 @@ describe("applyWordReadout (An-Nahl 16:59, real learner sounds as synthetic audi
     const issues = out!.evidence[0]!.issues;
     expect(issues.map((i) => i.wordSpan.start)).toEqual([0, 9, 13, 17]);
     expect(issues.find((i) => i.wordSpan.start === 17)?.category).toBe("omitted");
-    expect(issues.find((i) => i.wordSpan.start === 9)?.explanation).toContain("score");
+    expect(issues.find((i) => i.wordSpan.start === 9)?.explanation).toContain("لكنك مددتها");
     expect(mapAlignedCorrections([ayah], out!.evidence).ayahs[0]?.issues).toHaveLength(4);
   });
 
