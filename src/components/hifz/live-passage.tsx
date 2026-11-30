@@ -1,6 +1,7 @@
 import { normalizeWord } from "@/lib/assessment/arabic";
 import { sourceWords, type AlignedAyahEvidence } from "@/lib/assessment/corrections";
 import type { Ayah } from "@/lib/quran/types";
+import type { HintedWord } from "@/lib/assessment/hints";
 import { cn } from "@/lib/utils";
 
 const DIGITS = "٠١٢٣٤٥٦٧٨٩";
@@ -18,10 +19,13 @@ interface LivePassageProps {
   /** Source tokens before this index are shown, per ayah. */
   revealedUntil: readonly number[];
   evidence: readonly AlignedAyahEvidence[];
+  /** Words the learner revealed with the help button; shown even though they were not recited. */
+  hinted?: readonly HintedWord[];
 }
 
 /** The passage as it is being recited: only words already said are shown, each marked as it is judged. */
-export function LivePassage({ ayahs, revealedUntil, evidence }: LivePassageProps) {
+export function LivePassage({ ayahs, revealedUntil, evidence, hinted = [] }: LivePassageProps) {
+  const hintKeys = new Set(hinted.map((h) => `${h.ayahIndex}:${h.wordIndex}`));
   return (
     <p lang="ar" dir="rtl" className="quran-text text-3xl leading-[2.6] sm:text-4xl">
       {ayahs.map((ayah, ayahIndex) => {
@@ -35,16 +39,25 @@ export function LivePassage({ ayahs, revealedUntil, evidence }: LivePassageProps
         return (
           <span key={ayah.key}>
             {tokens.map((token, index) => {
-              if (index >= until) return null;
-              const issue = issues.find((i) => index >= i.wordSpan.start && index < i.wordSpan.end);
+              const isHint = hintKeys.has(`${ayahIndex}:${index}`);
+              if (index >= until && !isHint) return null;
+              const issue =
+                index < until
+                  ? issues.find((i) => index >= i.wordSpan.start && index < i.wordSpan.end)
+                  : undefined;
               return (
                 <span
                   key={index}
-                  title={issue?.explanation}
+                  title={isHint ? "كلمة كشفتَها بزرّ المساعدة" : issue?.explanation}
                   className={cn(
                     "rounded-md px-1 transition-colors",
-                    issue ? TONE[issue.category] : "text-success",
+                    index >= until
+                      ? "text-muted-foreground"
+                      : issue
+                        ? TONE[issue.category]
+                        : "text-success",
                     issue?.reviewNeeded && "underline decoration-dashed",
+                    isHint && "border-b-2 border-dashed border-gold",
                   )}
                 >
                   {token.text}{" "}

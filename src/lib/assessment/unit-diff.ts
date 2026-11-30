@@ -6,7 +6,13 @@ import type { Ayah } from "@/lib/quran/types";
 import { normalizeWord } from "./arabic";
 import { sourceWords, type AlignedAyahEvidence } from "./corrections";
 import type { WordMistake } from "./adapter";
-import { extraMessage, missingMessage, notRecitedMessage, swapMessage } from "./messages-ar";
+import {
+  extraMessage,
+  missingMessage,
+  notRecitedMessage,
+  swapMessage,
+  wordFaultMessage,
+} from "./messages-ar";
 
 /** A differing sound heard with less confidence than this is flagged for review, not as a certain fault. */
 export const LOW_CONFIDENCE = 0.85;
@@ -45,6 +51,13 @@ type Op =
 
 /** Cost of going back to re-read from an earlier word: cheaper than reading several sounds wrongly. */
 export const RESTART_PENALTY = 1.5;
+
+/**
+ * A word counts as recited only if at least this share of its sounds matched. Sounds heard after the
+ * learner has stopped (breath, noise, a remark) would otherwise be paired with the next words at a
+ * lower cost than leaving those words unsaid.
+ */
+export const MIN_MATCH_RATIO = 0.5;
 
 const isVowel = (name: string) => VOWELS.has(name);
 const vowelBase = (name: string) => name.charAt(0);
@@ -190,6 +203,8 @@ export interface WordMeta {
   text: string;
   /** The word's expected sounds (word bars excluded). */
   ids: number[];
+  /** The sounds heard for the word in its latest attempt, in order. */
+  heardNames: string[];
   status: "recited" | "omitted" | "pending" | "prompt_recited" | "prompt_skipped" | "unknown";
 }
 
@@ -209,6 +224,8 @@ interface WordFinding {
   deleted: string[];
   subs: { expected: string; heard: string; low: boolean }[];
   extra: { heard: string; low: boolean }[];
+  /** Names of the sounds heard for this word (matched, substituted and extra), in order. */
+  heard: string[];
   prompt: boolean;
   /** Live only: the learner has not reached this word yet. */
   pending: boolean;
@@ -262,16 +279,9 @@ export function unitDiffToEvidence(
     openEnd,
     wordStart,
   );
-  // Furthest sound reached in any attempt: going back to re-read must not un-reach later words.
-  let reachedEnd = 0;
-  for (const op of ops) {
-    if (op.type === "jump") reachedEnd = Math.max(reachedEnd, op.from);
-    else if (op.type !== "ins") reachedEnd = Math.max(reachedEnd, op.e + 1);
-  }
-
   const findings = new Map<string, WordFinding>();
   const keyOf = (u: ExpectedUnit) => `${u.ayahIndex}:${u.refWord}`;
-  expected.forEach((u, index) => {
+  expected.forEach((u) => {
     const key = keyOf(u);
     const f = findings.get(key) ?? {
       total: 0,
@@ -279,11 +289,11 @@ export function unitDiffToEvidence(
       deleted: [],
       subs: [],
       extra: [],
+      heard: [],
       prompt: u.prompt,
       pending: false,
     };
     f.total++;
-    if (openEnd && index >= reachedEnd) f.pending = true;
     findings.set(key, f);
   });
   const low = (h: number) => {
@@ -298,9 +308,12 @@ export function unitDiffToEvidence(
   const attemptParts: Map<string, { units: number[]; said: boolean }>[] = [new Map()];
   const flushInsertions = (target: ExpectedUnit) => {
     for (const ins of pendingInsertions.splice(0)) {
-      findings.get(keyOf(target))?.extra.push({ heard: name(heard[ins.h]!.id), low: low(ins.h) });
+      const f = findings.get(keyOf(target));
+      f?.extra.push({ heard: name(heard[ins.h]!.id), low: low(ins.h) });
+      f?.heard.push(name(heard[ins.h]!.id));
     }
   };
+  const lastUnitOf = new Map<string, number>();
   const touch = (unitIndex: number, said: boolean) => {
     const unit = expected[unitIndex]!;
     const key = keyOf(unit);
@@ -310,8 +323,10 @@ export function unitDiffToEvidence(
       f.deleted = [];
       f.subs = [];
       f.extra = [];
+      f.heard = [];
       attemptOf.set(key, attempt);
     }
+    lastUnitOf.set(key, Math.max(lastUnitOf.get(key) ?? 0, unitIndex + 1));
     const part = attemptParts[attempt]!.get(key) ?? { units: [], said: false };
     part.units.push(unitIndex);
     part.said ||= said;
@@ -327,23 +342,58 @@ export function unitDiffToEvidence(
       continue;
     }
     if (op.type === "ins") {
-      if (previous)
-        findings.get(keyOf(previous))?.extra.push({ heard: name(heard[op.h]!.id), low: low(op.h) });
-      else pendingInsertions.push({ h: op.h });
+      if (previous) {
+        const pf = findings.get(keyOf(previous));
+        pf?.extra.push({ heard: name(heard[op.h]!.id), low: low(op.h) });
+        pf?.heard.push(name(heard[op.h]!.id));
+      } else pendingInsertions.push({ h: op.h });
       continue;
     }
     const unit = expected[op.e]!;
     const f = touch(op.e, op.type !== "del");
     if (pendingInsertions.length) flushInsertions(unit);
-    if (op.type === "match") f.matched++;
-    else if (op.type === "sub")
+    if (op.type === "match") {
+      f.matched++;
+      f.heard.push(name(heard[op.h]!.id));
+    } else if (op.type === "sub") {
       f.subs.push({ expected: name(unit.id), heard: name(heard[op.h]!.id), low: low(op.h) });
-    else f.deleted.push(name(unit.id));
+      f.heard.push(name(heard[op.h]!.id));
+    } else f.deleted.push(name(unit.id));
     previous = unit;
   }
+
+  // Sounds heard after the last solidly recited word are noise, not later words: those words were not said.
+  const orderedKeys: string[] = [];
+  for (const u of expected) {
+    const k = keyOf(u);
+    if (orderedKeys[orderedKeys.length - 1] !== k) orderedKeys.push(k);
+  }
+  let lastSolid = -1;
+  orderedKeys.forEach((k, idx) => {
+    const f = findings.get(k)!;
+    if (f.total > 0 && f.matched / f.total >= MIN_MATCH_RATIO) lastSolid = idx;
+  });
+  const noise = new Set<string>();
+  orderedKeys.forEach((k, idx) => {
+    const f = findings.get(k)!;
+    if (idx <= lastSolid || f.prompt || (f.matched === 0 && f.subs.length === 0)) return;
+    noise.add(k);
+    f.matched = 0;
+    f.subs = [];
+    f.extra = [];
+    f.heard = [];
+    f.deleted = new Array<string>(f.total).fill("");
+  });
+  // Live: how far the learner has really got, ignoring noise and earlier attempts that were re-read.
+  let reachedEnd = 0;
+  for (const [k, end] of lastUnitOf) if (!noise.has(k)) reachedEnd = Math.max(reachedEnd, end);
+  if (openEnd)
+    expected.forEach((u, index) => {
+      if (index >= reachedEnd) findings.get(keyOf(u))!.pending = true;
+    });
   const attempts: AttemptPart[][] = attemptParts.map((parts) =>
     [...parts.entries()]
-      .filter(([, part]) => part.said)
+      .filter(([key, part]) => part.said && !noise.has(key))
       .map(([key, part]) => {
         const [a, w] = key.split(":").map(Number) as [number, number];
         return {
@@ -405,6 +455,7 @@ export function unitDiffToEvidence(
         wordIndex: word.wordIndex,
         text: word.text,
         ids: idsByWord.get(`${ayahIndex}:${refWord}`) ?? [],
+        heardNames: f?.heard ?? [],
         status: !f
           ? "unknown"
           : f.pending
@@ -446,7 +497,7 @@ export function unitDiffToEvidence(
         id: `u${ayahIndex}-${++id}`,
         category,
         wordSpan: { start: word.wordIndex, end: word.wordIndex + 1 },
-        explanation: parts.join(" "),
+        explanation: wordFaultMessage(word.text, f.heard, parts.join(" ")),
         confidence: null,
         reviewNeeded: f.subs.some((s) => s.low) || f.extra.some((x) => x.low),
       });

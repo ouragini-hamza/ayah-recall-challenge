@@ -45,3 +45,44 @@ export function extraMessage(heard: readonly string[], after?: string): string {
 }
 
 export const notRecitedMessage = (words: readonly string[]) => `لم تقرأ: ${words.join(" ")}`;
+
+const MARKS = new Map<string, string>([
+  ["a", "\u064E"],
+  ["i", "\u0650"],
+  ["u", "\u064F"],
+  ["aa", "\u064E\u0627"],
+  ["ii", "\u0650\u064A"],
+  ["uu", "\u064F\u0648"],
+]);
+
+/** The model's sounds written as Arabic letters with vowel marks, so the learner can read what was heard. */
+export function soundsToArabic(names: readonly string[]): string {
+  let out = "";
+  let previousVowel: string | null = null;
+  for (const n of names) {
+    const mark = MARKS.get(n);
+    if (mark !== undefined) {
+      // A short vowel directly followed by its long form is one sound written once.
+      if (previousVowel !== null && previousVowel.charAt(0) === n.charAt(0) && n.length === 2)
+        out = out.slice(0, -(MARKS.get(previousVowel)?.length ?? 0));
+      out += mark;
+      previousVowel = n;
+    } else {
+      out += n === "ں" ? "ن" : n.startsWith("<") ? "؟" : n;
+      previousVowel = null;
+    }
+  }
+  return out;
+}
+
+/** A faulty word: what it should be, what was heard, then the exact difference. */
+export function wordFaultMessage(
+  expectedText: string,
+  heard: readonly string[] | null,
+  detail: string,
+): string {
+  const said = heard && heard.length > 0 ? ` سُمع منك: «${soundsToArabic(heard)}».` : "";
+  return `الصواب: «${expectedText}».${said} ${detail}`.trim();
+}
+
+export const HINT_NOTE = "نسيتَ هذه الكلمة وكشفتَها بزرّ المساعدة.";

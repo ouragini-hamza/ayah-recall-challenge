@@ -1,11 +1,12 @@
 import type { TajweedModel, TajweedSession } from "@quran-lab/tajweedformer";
-import { Loader2, Mic, Square } from "lucide-react";
+import { Lightbulb, Loader2, Mic, Square } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import type { AssessmentResult } from "@/lib/assessment/adapter";
 import { mapAlignedCorrections, type AlignedAyahEvidence } from "@/lib/assessment/corrections";
 import { headSetFrom, judgeFinal } from "@/lib/assessment/final-judge";
+import { applyHints, nextHintWord, type HintedWord } from "@/lib/assessment/hints";
 import { quranLab } from "@/lib/assessment/quranlab";
 import {
   unitDiffToEvidence,
@@ -47,6 +48,7 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [view, setView] = useState<LiveView | null>(null);
+  const [hints, setHints] = useState<HintedWord[]>([]);
   const state = useRef({
     session: null as TajweedSession | null,
     model: null as TajweedModel | null,
@@ -56,6 +58,7 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
     startedAt: 0,
     closed: false,
     finishing: false,
+    hints: [] as HintedWord[],
   });
 
   useEffect(() => {
@@ -83,6 +86,7 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
     setError(null);
     setNote(null);
     setView(null);
+    setHints([]);
     setPhase("starting");
     try {
       const model = await quranLab.load();
@@ -103,6 +107,7 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
       s.reference = reference;
       s.vocab = Array.from({ length: model.tokens.count }, (_, id) => model.tokens.name(id));
       s.lastTokens = [];
+      s.hints = [];
       s.finishing = false;
       const session = await model.listen();
       if (s.closed) {
@@ -111,6 +116,12 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
       }
       s.session = session;
       s.startedAt = Date.now();
+      setView({
+        evidence: [],
+        revealedUntil: ayahs.map(() => 0),
+        heard: 0,
+        confirmed: 0,
+      });
       setPhase("listening");
       void (async () => {
         try {
@@ -130,10 +141,10 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
             });
           }
           if (!s.closed && !s.finishing)
-            setNote("Listening stopped. Press “Finish round” to see your results.");
+            setNote("توقّف الاستماع. اضغط «إنهاء الجولة» لعرض النتيجة.");
         } catch (e) {
           console.error("[live] chunks failed", e);
-          if (!s.closed && !s.finishing) setNote(`Listening stopped: ${describe(e)}`);
+          if (!s.closed && !s.finishing) setNote(`توقّف الاستماع: ${describe(e)}`);
         }
       })();
     } catch (e) {
@@ -165,13 +176,9 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
       const calibration = model?.calibration
         ? model.calibration.context(model.defaultContext)
         : null;
-      const { evidence, mistakes, method } = judgeFinal(
-        ayahs,
-        runFor(tokens),
-        promptWords,
-        headSet,
-        calibration,
-      );
+      const judged = judgeFinal(ayahs, runFor(tokens), promptWords, headSet, calibration);
+      const { evidence, mistakes } = applyHints(ayahs, judged.evidence, judged.mistakes, s.hints);
+      const method = judged.method;
       onDone(
         {
           status: "completed",
@@ -191,42 +198,69 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
     }
   };
 
+  const revealNext = () => {
+    const next = nextHintWord(ayahs, view?.revealedUntil ?? [], promptWords, hints);
+    if (!next) return;
+    const all = [...hints, next];
+    state.current.hints = all;
+    setHints(all);
+  };
+  const canReveal =
+    phase === "listening" &&
+    nextHintWord(ayahs, view?.revealedUntil ?? [], promptWords, hints) !== null;
   const busy = phase === "starting" || phase === "finishing";
   return (
-    <section className="grid gap-4 rounded-2xl border border-border bg-card p-5 shadow-soft">
+    <section
+      lang="ar"
+      dir="rtl"
+      className="grid gap-4 rounded-2xl border border-border bg-card p-5 shadow-soft"
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground" role="status">
           {phase === "idle" &&
-            "Press start, then recite from the prompt. Each word appears when you have said it."}
-          {phase === "starting" && "Preparing the model… the first time this downloads it."}
+            "اضغط «ابدأ الاستماع» ثم اقرأ بعد المقطع الظاهر. تظهر كل كلمة بعد أن تنطقها."}
+          {phase === "starting" && "جارٍ تجهيز الموديل… في أول مرة يتم تنزيله."}
           {phase === "listening" && (
             <span className="inline-flex items-center gap-2 text-foreground">
               <span
                 className="size-2.5 animate-pulse rounded-full bg-destructive"
                 aria-hidden="true"
               />
-              Listening… keep reciting
+              أستمع إليك… تابع القراءة
             </span>
           )}
-          {phase === "finishing" && "Finishing…"}
+          {phase === "finishing" && "جارٍ إنهاء الجولة…"}
         </p>
-        {phase === "listening" ? (
-          <Button type="button" variant="hero" onClick={finish}>
-            <Square /> Finish round
-          </Button>
-        ) : (
-          <Button type="button" variant="hero" onClick={start} disabled={busy}>
-            {busy ? <Loader2 className="animate-spin" /> : <Mic />}
-            {error ? "Try again" : "Start listening"}
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {phase === "listening" && (
+            <Button type="button" variant="outline" onClick={revealNext} disabled={!canReveal}>
+              <Lightbulb /> كشف الكلمة التالية
+            </Button>
+          )}
+          {phase === "listening" ? (
+            <Button type="button" variant="hero" onClick={finish}>
+              <Square /> إنهاء الجولة
+            </Button>
+          ) : (
+            <Button type="button" variant="hero" onClick={start} disabled={busy}>
+              {busy ? <Loader2 className="animate-spin" /> : <Mic />}
+              {error ? "حاول مرة أخرى" : "ابدأ الاستماع"}
+            </Button>
+          )}
+        </div>
       </div>
       {view && (
         <>
-          <LivePassage ayahs={ayahs} revealedUntil={view.revealedUntil} evidence={view.evidence} />
+          <LivePassage
+            ayahs={ayahs}
+            revealedUntil={view.revealedUntil}
+            evidence={view.evidence}
+            hinted={hints}
+          />
           <p className="text-xs text-muted-foreground">
-            Heard {view.heard} sounds, {view.confirmed} confirmed. Words appear once confirmed; tap
-            or hover a marked word for the reason.
+            سُمع {view.heard} صوتًا، تأكّد منها {view.confirmed}. تظهر الكلمة بعد التأكد من نطقها. مرّر
+            المؤشر على الكلمة الملوّنة لمعرفة السبب. الكلمات التي كشفتَها بالمساعدة عليها خط ذهبي
+            متقطع.
           </p>
         </>
       )}

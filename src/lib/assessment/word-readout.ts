@@ -18,7 +18,7 @@ import type { Ayah } from "@/lib/quran/types";
 import type { AlignedAyahEvidence } from "./corrections";
 import type { WordMistake } from "./adapter";
 import { ctcAlign, ctcLogLik, logAddExp, NEG, type Posteriors } from "./ctc";
-import { extraMessage, missingMessage, swapMessage } from "./messages-ar";
+import { extraMessage, missingMessage, swapMessage, wordFaultMessage } from "./messages-ar";
 import type { UnitDiffResult, UnitRun } from "./unit-diff";
 
 export interface Fusion {
@@ -222,6 +222,19 @@ function describeEdit(edit: Edit, name: (id: number) => string) {
   }
 }
 
+/** What was heard for a word: the sounds the model decoded, or else the edit that explains the audio best. */
+function heardForm(
+  meta: { ids: number[]; heardNames: string[] },
+  edit: Edit,
+  name: (id: number) => string,
+): string[] {
+  const expected = meta.ids.map(name);
+  const same =
+    meta.heardNames.length === expected.length &&
+    meta.heardNames.every((n, i) => n === expected[i]);
+  return !same && meta.heardNames.length > 0 ? meta.heardNames : edit.tokens.map(name);
+}
+
 /**
  * Replace the greedy faults of a comparison with Quran Lab's calibrated word readout.
  * Omitted words keep coming from the comparison (the readout cannot see a missing word).
@@ -268,7 +281,11 @@ export function applyWordReadout(
       id: `r${meta.ayahIndex}-${meta.refWord}`,
       category: result.best.kind === "cons_sub" ? "substituted" : "pronunciation",
       wordSpan: { start: meta.wordIndex, end: meta.wordIndex + 1 },
-      explanation: describeEdit(result.best, name),
+      explanation: wordFaultMessage(
+        meta.text,
+        heardForm(meta, result.best, name),
+        describeEdit(result.best, name),
+      ),
       confidence: null,
       reviewNeeded: false,
     });
