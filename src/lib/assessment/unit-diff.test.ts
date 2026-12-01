@@ -72,7 +72,7 @@ const ayah: Ayah = {
   surahNameEnglish: "An-Nahl",
   ayahNumber: 59,
   juz: 14,
-  text: "يَتَوَٰرَىٰ مِنَ ٱلْقَوْمِ مِن سُوٓءِ مَا بُشِّرَ بِهِۦٓ ۚ أَيُمْسِكُهُۥ عَلَىٰ هُونٍ أَمْ يَدُسُّهُۥ فِى ٱلتُّرَابِ ۗ أَلَا سَآءَ مَا يَحْكُمُونَ",
+  text: "يَتَوَٰرَىٰ مِنَ ٱلْقَوْمِ مِن سُوٓءِ مَا بُشِّرَ بِهِۦٓ ۚ أَيُمْسِكُهُۥ عَلَىٰ هُونٍ أَمْ يَدُسُّهُۥ فِى ٱلتُّرَابِ ۗ أَلَا سَآءَ مَا يَحْكُمُونَ",
 };
 const reference = [{ ayahKey: "16:59", units, words, wordCount: 19 }];
 const run = (heard = heardIds, ref = reference): UnitRun => ({
@@ -100,10 +100,10 @@ describe("unitDiffToEvidence (real capture)", () => {
     // أَيُمْسِكُهُۥ (source word 9): short u heard long.
     expect(issueAt(r, 9)?.category).toBe("pronunciation");
     expect(issueAt(r, 9)?.explanation).toContain("لكنك مددتها");
-    // يَدُسُّهُۥ (source word 13): a short vowel not heard.
+    // يَدُسُّهُۥ (source word 13): a short vowel not heard.
     expect(issueAt(r, 13)?.category).toBe("pronunciation");
     expect(issueAt(r, 13)?.explanation).toContain("لم تنطق الضمة");
-    // The recitation stopped after فِى ٱلتُّرَابِ: the rest is reported as one omitted span.
+    // The recitation stopped after فِى ٱلتُّرَابِ: the rest is reported as one omitted span.
     const tail = issueAt(r, 17);
     expect(tail?.category).toBe("omitted");
     expect(tail?.wordSpan.end).toBe(21);
@@ -215,10 +215,18 @@ describe("going back to re-read", () => {
     expect(r.wordsMeta.slice(0, 9).every((w) => w.status === "recited")).toBe(true);
   });
 
-  it("counts the latest reading of a word, so a corrected slip is not held against the learner", () => {
+  it("keeps a word wrong when the first reading was wrong, even if it is re-read correctly", () => {
     const slip = said(3, 3).map((id, k) => (k === 0 ? 3 : id)); // word 3 said with a wrong first letter
     const r = closed([...said(0, 2), ...slip, ...said(3, 7)]);
     expect(r.attempts).toHaveLength(2);
+    const wrong = r.evidence[0]!.issues.filter((i) => i.category !== "omitted");
+    expect(wrong.map((i) => i.wordSpan.start)).toEqual([3]);
+    expect(r.wordsMeta[3]!.status).toBe("recited");
+  });
+
+  it("does not hold back a word that was only stopped part-way and then restarted", () => {
+    const partial = said(3, 3).slice(0, 2); // the start of word 3, then again from the start
+    const r = closed([...said(0, 2), ...partial, ...said(3, 7)]);
     expect(r.evidence[0]!.issues.filter((i) => i.category !== "omitted")).toEqual([]);
   });
 
@@ -242,5 +250,105 @@ describe("going back to re-read", () => {
   it("live: reading on after going back reveals the next words", () => {
     const live = (heard: number[]) => unitDiffToEvidence([ayah], run(heard), 0, { openEnd: true });
     expect(live([...said(0, 5), ...said(3, 7)]).reached[0]).toBe(8);
+  });
+});
+
+describe("sounds heard after the learner stopped", () => {
+  const said = (a: number, b: number) =>
+    units.filter((id, i) => id !== 1 && words[i]! >= a && words[i]! <= b);
+  const noise = [20, 36]; // matches nothing in word 5 (ما)
+  it("does not turn them into recited (and wrong) later words", () => {
+    const out = unitDiffToEvidence([ayah], run([...said(0, 4), ...noise]), 0);
+    expect(out.wordsMeta[5]!.status).toBe("omitted");
+    const issues = out.evidence[0]!.issues;
+    expect(issues.filter((i) => i.category !== "omitted")).toEqual([]);
+    expect(issues.find((i) => i.category === "omitted")!.wordSpan.start).toBe(5);
+  });
+  it("live: does not reveal the words the noise was matched to", () => {
+    const live = unitDiffToEvidence([ayah], run([...said(0, 4), ...noise]), 0, { openEnd: true });
+    expect(live.reached[0]).toBe(5);
+  });
+});
+
+describe("faulty word messages", () => {
+  it("say what the word should be, what was heard, and the exact difference", () => {
+    const first = issueAt(report(run()), 0)!.explanation;
+    expect(first).toContain("الصواب: «يَتَوَٰرَىٰ»");
+    expect(first).toContain("سُمع منك: «لَتَارَا»");
+    expect(first).toContain("نطقتَ «ل» بدل «ي»");
+  });
+
+  it("give the expected word next to what was said, with the differing sounds marked", () => {
+    const detail = issueAt(report(run()), 0)!.detail!;
+    expect(detail.expected).toBe("يَتَوَٰرَىٰ");
+    // ي (the only ي in the word's letters) was said as ل.
+    expect(detail.expectedWrong.map((at) => detail.expected[at])).toEqual(["ي", "و"]);
+    expect(detail.heard!.map((p) => p.text).join("")).toBe("لَتَارَا");
+    expect(detail.heard!.some((p) => p.wrong && p.text.includes("ل"))).toBe(true);
+    expect(detail.heard!.some((p) => !p.wrong)).toBe(true);
+  });
+
+  it("show a word that was never said without anything heard", () => {
+    const tail = issueAt(report(run()), 17)!;
+    expect(tail.category).toBe("omitted");
+    expect(tail.detail!.heard).toBeNull();
+  });
+});
+
+describe("live: a wrong word is held back", () => {
+  const said = (a: number, b: number) =>
+    units.filter((id, i) => id !== 1 && words[i]! >= a && words[i]! <= b);
+  const slip = said(3, 3).map((id, k) => (k === 0 ? 3 : id)); // word 3 said with a wrong first letter
+  const live = (heard: number[], promptWords = 0) =>
+    unitDiffToEvidence([ayah], run(heard), promptWords, { openEnd: true });
+
+  it("holds back the wrong word and shows nothing after it", () => {
+    const r = live([...said(0, 2), ...slip]);
+    expect(r.blocked).toEqual([{ ayahIndex: 0, wordIndex: 3 }]);
+    expect(r.revealedUntil[0]).toBe(3);
+  });
+
+  it("shows nothing held back while every word so far is right", () => {
+    const r = live(said(0, 3));
+    expect(r.blocked).toEqual([]);
+    expect(r.revealedUntil[0]).toBe(4);
+  });
+
+  it("lets the learner on, showing the wrong word, once the next word is right", () => {
+    const r = live([...said(0, 2), ...slip, ...said(4, 4)]);
+    expect(r.blocked).toEqual([]);
+    expect(r.revealedUntil[0]).toBe(5);
+    expect(r.evidence[0]!.issues.map((i) => i.wordSpan.start)).toEqual([3]);
+  });
+
+  it("keeps holding back while the next word is wrong as well", () => {
+    const slip4 = said(4, 4).map((id, k) => (k === 0 ? 3 : id));
+    const r = live([...said(0, 2), ...slip, ...slip4]);
+    expect(r.blocked.map((b) => b.wordIndex)).toEqual([3, 4]);
+    expect(r.revealedUntil[0]).toBe(3);
+  });
+
+  it("does not let the learner on by saying the wrong word again correctly", () => {
+    const r = live([...said(0, 2), ...slip, ...said(3, 3)]);
+    expect(r.blocked.map((b) => b.wordIndex)).toEqual([3]);
+    expect(r.revealedUntil[0]).toBe(3);
+  });
+
+  it("treats a word that was skipped like a wrong one, shown once the learner goes on", () => {
+    const r = live([...said(0, 2), ...said(4, 6)]); // word 3 skipped
+    expect(r.blocked).toEqual([]);
+    expect(r.evidence[0]!.issues[0]).toMatchObject({ category: "omitted", wordSpan: { start: 3 } });
+    expect(r.revealedUntil[0]).toBe(7);
+  });
+
+  it("does not hold the learner up for a stray extra sound", () => {
+    const r = live([...said(0, 2), 20, ...said(3, 3)]);
+    expect(r.blocked).toEqual([]);
+    expect(r.revealedUntil[0]).toBe(4);
+  });
+
+  it("never holds back the prompt words", () => {
+    const r = live(said(3, 5), 3);
+    expect(r.blocked).toEqual([]);
   });
 });

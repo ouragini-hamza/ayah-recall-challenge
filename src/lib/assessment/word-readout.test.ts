@@ -198,7 +198,7 @@ describe("applyWordReadout (An-Nahl 16:59, real learner sounds as synthetic audi
     surahNameEnglish: "An-Nahl",
     ayahNumber: 59,
     juz: 14,
-    text: "يَتَوَٰرَىٰ مِنَ ٱلْقَوْمِ مِن سُوٓءِ مَا بُشِّرَ بِهِۦٓ ۚ أَيُمْسِكُهُۥ عَلَىٰ هُونٍ أَمْ يَدُسُّهُۥ فِى ٱلتُّرَابِ ۗ أَلَا سَآءَ مَا يَحْكُمُونَ",
+    text: "يَتَوَٰرَىٰ مِنَ ٱلْقَوْمِ مِن سُوٓءِ مَا بُشِّرَ بِهِۦٓ ۚ أَيُمْسِكُهُۥ عَلَىٰ هُونٍ أَمْ يَدُسُّهُۥ فِى ٱلتُّرَابِ ۗ أَلَا سَآءَ مَا يَحْكُمُونَ",
   };
   const reference = [{ ayahKey: "16:59", units, words, wordCount: 19 }];
   const run = (heard: number[]): UnitRun => ({
@@ -232,19 +232,28 @@ describe("applyWordReadout (An-Nahl 16:59, real learner sounds as synthetic audi
     expect(mapAlignedCorrections([ayah], out!.evidence).ayahs[0]?.issues).toHaveLength(4);
   });
 
-  it("judges the audio of a re-read stretch by its latest reading", () => {
+  it("counts a word wrong when any complete reading of it was wrong, even if it is re-read correctly", () => {
     const said = (a: number, b: number) =>
       units.filter((id, i) => id !== 1 && words[i]! >= a && words[i]! <= b);
     const slip = said(3, 3).map((id, k) => (k === 0 ? 3 : id));
     // Fine up to word 2, a slip in word 3, then back to word 3 and on to word 8.
     const corrected = judge([...said(0, 2), ...slip, ...said(3, 8)]);
-    expect(corrected.out!.evidence[0]!.issues.filter((i) => i.category !== "omitted")).toEqual([]);
+    const wrong = corrected.out!.evidence[0]!.issues.filter((i) => i.category !== "omitted");
+    expect(wrong.map((i) => i.wordSpan.start)).toEqual([3]);
+    expect(wrong[0]!.detail?.expected).toBe("مِن");
     // A stretch simply read twice is not a mistake either.
     const repeated = judge([...said(0, 4), ...said(2, 8)]);
     expect(repeated.out!.evidence[0]!.issues.filter((i) => i.category !== "omitted")).toEqual([]);
     // The same slip with no re-read is still caught.
     const uncorrected = judge([...said(0, 2), ...slip, ...said(4, 8)]);
     expect(uncorrected.out!.evidence[0]!.issues.some((i) => i.wordSpan.start === 3)).toBe(true);
+  });
+
+  it("does not flag words that were never recited when noise follows the last word", () => {
+    const said = (a: number, b: number) =>
+      units.filter((id, i) => id !== 1 && words[i]! >= a && words[i]! <= b);
+    const { out } = judge([...said(0, 4), 20, 36]);
+    expect(out!.evidence[0]!.issues.filter((i) => i.category !== "omitted")).toEqual([]);
   });
 
   it("flags nothing in a flawless recitation", () => {
