@@ -2,6 +2,16 @@ import type { Ayah, AyahKey } from "@/lib/quran/types";
 
 export type CorrectionCategory = "substituted" | "omitted" | "inserted_repeated" | "pronunciation";
 
+/** What the word should be next to what was said, so the learner can see the difference. */
+export interface IssueDetail {
+  /** The word as it should be said (source text). */
+  expected: string;
+  /** Offsets (UTF-16) inside `expected` of letters that were not said as expected. */
+  expectedWrong: number[];
+  /** What was heard, written in Arabic and split so the differing sounds can be marked; null when nothing was heard. */
+  heard: { text: string; wrong: boolean }[] | null;
+}
+
 /** Zero-based, end-exclusive word and UTF-16 source spans. Never index normalized display text. */
 export interface CorrectionIssue {
   id: string;
@@ -10,6 +20,8 @@ export interface CorrectionIssue {
   wordSpan: { start: number; end: number };
   sourceSpan: { start: number; end: number; text: string };
   explanation: string;
+  /** Expected and recited forms of the word, when known. */
+  detail?: IssueDetail | undefined;
   confidence: number | null;
   reviewNeeded: boolean;
 }
