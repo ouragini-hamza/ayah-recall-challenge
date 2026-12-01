@@ -8,6 +8,7 @@ import { sourceWords, type AlignedAyahEvidence } from "./corrections";
 import type { WordMistake } from "./adapter";
 import {
   extraMessage,
+  faultDetail,
   missingMessage,
   notRecitedMessage,
   swapMessage,
@@ -229,6 +230,17 @@ interface WordFinding {
   prompt: boolean;
   /** Live only: the learner has not reached this word yet. */
   pending: boolean;
+  /** The first complete attempt in which the word was said wrongly, before the learner re-read it. */
+  prior: PriorFault | null;
+}
+
+/** A wrong first attempt stays counted even when the learner re-reads the word correctly. */
+type PriorFault = Pick<WordFinding, "subs" | "deleted" | "extra" | "heard"> & { matched: number };
+
+/** The word `wordIndex` of ayah `ayahIndex`, as the live view needs it. */
+export interface WordRef {
+  ayahIndex: number;
+  wordIndex: number;
 }
 
 export function unitDiffToEvidence(
@@ -247,6 +259,8 @@ export function unitDiffToEvidence(
   reached: number[];
   /** Live: source tokens before this index (words, marks, Basmalah) may be shown, per ayah. */
   revealedUntil: number[];
+  /** Live: wrong words held back (shown as an empty place) until the next word is said correctly. */
+  blocked: WordRef[];
 } {
   const openEnd = options.openEnd === true;
   const name = (id: number) => run.vocab[id] ?? `#${id}`;
@@ -292,6 +306,7 @@ export function unitDiffToEvidence(
       heard: [],
       prompt: u.prompt,
       pending: false,
+      prior: null,
     };
     f.total++;
     findings.set(key, f);
@@ -319,6 +334,18 @@ export function unitDiffToEvidence(
     const key = keyOf(unit);
     const f = findings.get(key)!;
     if (attemptOf.get(key) !== attempt) {
+      // The learner is re-reading this word: remember a complete, wrong earlier attempt (the first one counts).
+      const saidBefore = f.matched + f.subs.length > 0;
+      const wholeBefore = f.matched + f.subs.length + f.deleted.length === f.total;
+      const wrongBefore = f.subs.length > 0 || f.deleted.length > 0 || f.extra.length > 0;
+      if (attemptOf.has(key) && !f.prior && saidBefore && wholeBefore && wrongBefore)
+        f.prior = {
+          matched: f.matched,
+          subs: f.subs,
+          deleted: f.deleted,
+          extra: f.extra,
+          heard: f.heard,
+        };
       f.matched = 0;
       f.deleted = [];
       f.subs = [];
@@ -382,8 +409,18 @@ export function unitDiffToEvidence(
     f.subs = [];
     f.extra = [];
     f.heard = [];
+    f.prior = null;
     f.deleted = new Array<string>(f.total).fill("");
   });
+  // A word read wrongly and then re-read correctly stays wrong: the first mistake counts.
+  for (const f of findings.values()) {
+    if (!f.prior || f.matched !== f.total || f.extra.length) continue;
+    f.matched = f.prior.matched;
+    f.subs = f.prior.subs;
+    f.deleted = f.prior.deleted;
+    f.extra = f.prior.extra;
+    f.heard = f.prior.heard;
+  }
   // Live: how far the learner has really got, ignoring noise and earlier attempts that were re-read.
   let reachedEnd = 0;
   for (const [k, end] of lastUnitOf) if (!noise.has(k)) reachedEnd = Math.max(reachedEnd, end);
@@ -406,6 +443,7 @@ export function unitDiffToEvidence(
   );
 
   const mistakes: WordMistake[] = [];
+  const faulty = new Set<string>();
   const complete = heard.length > 0;
   const reached: number[] = [];
   const revealedUntil: number[] = [];
@@ -424,6 +462,7 @@ export function unitDiffToEvidence(
     const issues: AlignedAyahEvidence["issues"] = [];
     let id = 0;
     let omittedRun: typeof words = [];
+    let omittedRefs: number[] = [];
     const flushOmitted = () => {
       if (!omittedRun.length) return;
       const first = omittedRun[0]!;
@@ -433,9 +472,16 @@ export function unitDiffToEvidence(
         category: "omitted",
         wordSpan: { start: first.wordIndex, end: last.wordIndex + 1 },
         explanation: notRecitedMessage(omittedRun.map((w) => w.text)),
+        detail: {
+          expected: omittedRun.map((w) => w.text).join(" "),
+          expectedWrong: [],
+          heard: null,
+        },
         confidence: null,
         reviewNeeded: false,
       });
+      for (const ref of omittedRefs) faulty.add(`${ayahIndex}:${ref}`);
+      omittedRefs = [];
       for (const w of omittedRun)
         mistakes.push({
           ayahKey: ayah.key,
@@ -478,6 +524,7 @@ export function unitDiffToEvidence(
       const untouched = f.matched === 0 && f.subs.length === 0;
       if (untouched && f.deleted.length === f.total) {
         omittedRun.push(word);
+        omittedRefs.push(refWord);
         return;
       }
       flushOmitted();
@@ -493,14 +540,23 @@ export function unitDiffToEvidence(
         ...(f.deleted.length ? [missingMessage(f.deleted)] : []),
         ...(f.extra.length ? [extraMessage(f.extra.map((x) => x.heard))] : []),
       ];
+      const unsure = f.subs.some((s) => s.low) || f.extra.some((x) => x.low);
       issues.push({
         id: `u${ayahIndex}-${++id}`,
         category,
         wordSpan: { start: word.wordIndex, end: word.wordIndex + 1 },
         explanation: wordFaultMessage(word.text, f.heard, parts.join(" ")),
+        detail: faultDetail(
+          word.text,
+          (idsByWord.get(`${ayahIndex}:${refWord}`) ?? []).map(name),
+          f.heard,
+        ),
         confidence: null,
-        reviewNeeded: f.subs.some((s) => s.low) || f.extra.some((x) => x.low),
+        reviewNeeded: unsure,
       });
+      // Only a word said wrongly or with a sound missing holds the learner up. A fault the model is unsure of,
+      // or a stray extra sound (breath, noise), is shown but never stops the recitation.
+      if (!unsure && (f.subs.length || f.deleted.length)) faulty.add(`${ayahIndex}:${refWord}`);
       mistakes.push({
         ayahKey: ayah.key,
         wordIndex: word.wordIndex,
@@ -513,7 +569,28 @@ export function unitDiffToEvidence(
     revealedUntil.push(until);
     return { ...base, complete, issues };
   });
-  return { evidence, mistakes, wordsMeta, attempts, reached, revealedUntil };
+
+  // Live: a wrong word is not shown. The learner may go back, but cannot move on until the word after it
+  // has been said correctly. The words after the last correct one that are wrong are held back.
+  const blocked: WordRef[] = [];
+  if (openEnd) {
+    const isFaulty = (m: WordMeta) => faulty.has(`${m.ayahIndex}:${m.refWord}`);
+    const reachedMeta = wordsMeta.filter((m) => m.status !== "pending" && m.status !== "unknown");
+    let lastOk = -1;
+    reachedMeta.forEach((m, k) => {
+      if (!isFaulty(m)) lastOk = k;
+    });
+    for (const m of reachedMeta.slice(lastOk + 1))
+      blocked.push({ ayahIndex: m.ayahIndex, wordIndex: m.wordIndex });
+    const first = blocked[0];
+    if (first)
+      revealedUntil.forEach((until, ayahIndex) => {
+        if (ayahIndex < first.ayahIndex) return;
+        const mine = blocked.filter((b) => b.ayahIndex === ayahIndex).map((b) => b.wordIndex);
+        revealedUntil[ayahIndex] = mine.length ? Math.min(until, ...mine) : 0;
+      });
+  }
+  return { evidence, mistakes, wordsMeta, attempts, reached, revealedUntil, blocked };
 }
 
 export type UnitDiffResult = ReturnType<typeof unitDiffToEvidence>;

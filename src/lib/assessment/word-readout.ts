@@ -18,7 +18,13 @@ import type { Ayah } from "@/lib/quran/types";
 import type { AlignedAyahEvidence } from "./corrections";
 import type { WordMistake } from "./adapter";
 import { ctcAlign, ctcLogLik, logAddExp, NEG, type Posteriors } from "./ctc";
-import { extraMessage, missingMessage, swapMessage, wordFaultMessage } from "./messages-ar";
+import {
+  extraMessage,
+  faultDetail,
+  missingMessage,
+  swapMessage,
+  wordFaultMessage,
+} from "./messages-ar";
 import type { UnitDiffResult, UnitRun } from "./unit-diff";
 
 export interface Fusion {
@@ -253,7 +259,8 @@ export function applyWordReadout(
 } | null {
   if (!heads) return null;
   // Everything the learner said is in the audio, including attempts they later re-read, so every
-  // attempt is part of the scored path; a word is judged by the last time it was said.
+  // attempt is part of the scored path. A word counts as wrong if any complete attempt at it was wrong,
+  // even when the learner then re-read it correctly: the first mistake counts.
   const parts = base.attempts.flat().filter((part) => part.ids.length > 0);
   if (parts.length === 0) return null;
   const al = alphabetFrom(run.vocab, run.blankId, run.wordBarId);
@@ -264,28 +271,33 @@ export function applyWordReadout(
     options.fusion,
   );
   if (!scored) return null;
+  const partKeys = parts.map((part) => `${part.ayahIndex}:${part.refWord}`);
   const lastPart = new Map<string, number>();
-  parts.forEach((part, k) => lastPart.set(`${part.ayahIndex}:${part.refWord}`, k));
+  partKeys.forEach((key, k) => lastPart.set(key, k));
   const name = (id: number) => run.vocab[id] ?? `#${id}`;
   const scores = new Map<string, WordScore>();
   const flagged = new Map<number, AlignedAyahEvidence["issues"]>();
   const mistakes: WordMistake[] = base.mistakes.filter((m) => m.kind === "missed");
   for (const meta of base.wordsMeta) {
-    const k = lastPart.get(`${meta.ayahIndex}:${meta.refWord}`);
+    const key = `${meta.ayahIndex}:${meta.refWord}`;
+    const k = lastPart.get(key);
     if (k === undefined) continue;
-    const result = scored[k]!;
-    scores.set(`${meta.ayahIndex}:${meta.refWord}`, result);
+    let result = scored[k]!;
+    scores.set(key, result);
+    parts.forEach((part, other) => {
+      if (other === k || partKeys[other] !== key || !part.complete) return;
+      const earlier = scored[other]!;
+      if (earlier.best && earlier.score > result.score) result = earlier;
+    });
     if (meta.status !== "recited" || !result.best || result.score < options.tau) continue;
+    const heardNames = heardForm(meta, result.best, name);
     const list = flagged.get(meta.ayahIndex) ?? [];
     list.push({
       id: `r${meta.ayahIndex}-${meta.refWord}`,
       category: result.best.kind === "cons_sub" ? "substituted" : "pronunciation",
       wordSpan: { start: meta.wordIndex, end: meta.wordIndex + 1 },
-      explanation: wordFaultMessage(
-        meta.text,
-        heardForm(meta, result.best, name),
-        describeEdit(result.best, name),
-      ),
+      explanation: wordFaultMessage(meta.text, heardNames, describeEdit(result.best, name)),
+      detail: faultDetail(meta.text, meta.ids.map(name), heardNames),
       confidence: null,
       reviewNeeded: false,
     });
