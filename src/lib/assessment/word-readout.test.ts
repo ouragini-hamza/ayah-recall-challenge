@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Ayah } from "@/lib/quran/types";
 import { mapAlignedCorrections } from "./corrections";
 import type { Posteriors } from "./ctc";
+import { HeadAccumulator, judgeLive } from "./live-judge";
 import { unitDiffToEvidence, type UnitRun } from "./unit-diff";
 import {
   alphabetFrom,
@@ -260,6 +261,85 @@ describe("applyWordReadout (An-Nahl 16:59, real learner sounds as synthetic audi
     const perfect = units.filter((id) => id !== 1);
     const { out } = judge(perfect);
     expect(out!.evidence[0]!.issues).toEqual([]);
+  });
+
+  describe("live judging with the calibrated readout", () => {
+    const said = (a: number, b: number) =>
+      units.filter((id, i) => id !== 1 && words[i]! >= a && words[i]! <= b);
+    const slip = said(3, 3).map((id, k) => (k === 0 ? 3 : id)); // word 3 said with a wrong first letter
+    const chunk = (post: ReturnType<typeof audio>) => ({
+      frames: post.frames,
+      classes: post.classes,
+      frameMs: 40,
+      values: post.values,
+    });
+    const live = (heard: number[], withHeads = true) => {
+      const post = audio(heard, vocab.length);
+      const acc = new HeadAccumulator();
+      acc.add(chunk(post), chunk(post), post.frames);
+      return judgeLive([ayah], run(heard), 0, withHeads ? acc : null, null, post.frames * 40);
+    };
+
+    it("holds back a word whose letter the model heard wrongly", () => {
+      const r = live([...said(0, 2), ...slip]);
+      expect(r.method).toBe("readout");
+      expect(r.blocked).toEqual([{ ayahIndex: 0, wordIndex: 3 }]);
+      expect(r.revealedUntil[0]).toBe(3);
+    });
+
+    it("holds back nothing while every word so far is right", () => {
+      const r = live(said(0, 3));
+      expect(r.method).toBe("readout");
+      expect(r.blocked).toEqual([]);
+      expect(r.revealedUntil[0]).toBe(4);
+    });
+
+    it("shows the wrong word, red, once the next word is right", () => {
+      const r = live([...said(0, 2), ...slip, ...said(4, 4)]);
+      expect(r.blocked).toEqual([]);
+      expect(r.revealedUntil[0]).toBe(5);
+      expect(r.evidence[0]!.issues.map((i) => i.wordSpan.start)).toEqual([3]);
+    });
+
+    it("falls back to the plain letter comparison without the model's output", () => {
+      const r = live([...said(0, 2), ...slip], false);
+      expect(r.method).toBe("greedy");
+      expect(r.blocked).toEqual([{ ayahIndex: 0, wordIndex: 3 }]);
+    });
+
+    it("joins the heads of several chunks into the heads of the whole take", () => {
+      const heard = said(0, 4);
+      const whole = audio(heard, vocab.length);
+      const acc = new HeadAccumulator();
+      const rows = whole.frames;
+      const cut = [0, 5, 11, rows];
+      for (let k = 0; k < 3; k++) {
+        const part = {
+          frames: cut[k + 1]! - cut[k]!,
+          classes: whole.classes,
+          frameMs: 40,
+          values: Array.from(whole.values).slice(
+            cut[k]! * whole.classes,
+            cut[k + 1]! * whole.classes,
+          ),
+        };
+        acc.add(part, part, cut[k + 1]!);
+      }
+      const joined = acc.headSet()!;
+      expect(joined.logProbs.frames).toBe(rows);
+      expect(Array.from(joined.logProbs.values)).toEqual(
+        Array.from(Float32Array.from(whole.values)),
+      );
+      expect(acc.headSet(4)!.logProbs.frames).toBe(4);
+    });
+
+    it("refuses chunks that do not add up to the take", () => {
+      const post = audio(said(0, 1), vocab.length);
+      const acc = new HeadAccumulator();
+      acc.add(chunk(post), chunk(post), post.frames + 3);
+      expect(acc.usable).toBe(false);
+      expect(acc.headSet()).toBeNull();
+    });
   });
 
   it("returns null without usable heads so callers can fall back", () => {
