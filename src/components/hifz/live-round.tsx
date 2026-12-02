@@ -10,6 +10,7 @@ import { applyHints, nextHintWord, type HintedWord } from "@/lib/assessment/hint
 import { quranLab } from "@/lib/assessment/quranlab";
 import { HeadAccumulator, judgeLive, type LiveJudgement } from "@/lib/assessment/live-judge";
 import type { ExpectedAyahUnits, UnitRun, WordRef } from "@/lib/assessment/unit-diff";
+import type { WordScore } from "@/lib/assessment/word-readout";
 import { playBeep, primeBeep } from "@/lib/audio/beep";
 import type { Ayah } from "@/lib/quran/types";
 import { LivePassage } from "./live-passage";
@@ -66,6 +67,8 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
     calibration: null as Readonly<Record<string, unknown>> | null,
     judged: null as LiveJudgement | null,
     judgedFor: -1,
+    /** Scores of words said long ago: kept so each update scores only the last words, not the whole take. */
+    scores: new Map<string, WordScore>(),
   });
 
   useEffect(() => {
@@ -100,6 +103,7 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
     s.heads.reset();
     s.judged = null;
     s.judgedFor = -1;
+    s.scores.clear();
     try {
       const model = await quranLab.load();
       await quranLab.disableSharing();
@@ -160,6 +164,7 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
                 s.heads,
                 s.calibration,
                 last ? last.lastMs : null,
+                s.scores,
               );
               s.judgedFor = confirmed.length;
             }
