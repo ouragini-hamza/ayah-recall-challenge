@@ -259,6 +259,8 @@ export function unitDiffToEvidence(
   reached: number[];
   /** Live: source tokens before this index (words, marks, Basmalah) may be shown, per ayah. */
   revealedUntil: number[];
+  /** Live: like `revealedUntil` before wrong words are held back. */
+  reachedUntil: number[];
   /** Live: wrong words held back (shown as an empty place) until the next word is said correctly. */
   blocked: WordRef[];
 } {
@@ -530,6 +532,10 @@ export function unitDiffToEvidence(
       flushOmitted();
       if (f.matched === f.total && !f.extra.length) return;
       const letterSub = f.subs.some((s) => !isVowel(s.expected) || !isVowel(s.heard));
+      // Live, without the calibrated readout: only a wrong or missing letter is judged. The plain comparison is
+      // too unreliable for vowel lengths and stray sounds, which would wrongly mark words the learner got right.
+      const letterMissing = f.deleted.some((d) => d !== "" && !isVowel(d));
+      if (openEnd && !letterSub && !letterMissing) return;
       const category: AlignedAyahEvidence["issues"][number]["category"] = letterSub
         ? "substituted"
         : f.subs.length || f.deleted.length
@@ -570,27 +576,49 @@ export function unitDiffToEvidence(
     return { ...base, complete, issues };
   });
 
-  // Live: a wrong word is not shown. The learner may go back, but cannot move on until the word after it
-  // has been said correctly. The words after the last correct one that are wrong are held back.
-  const blocked: WordRef[] = [];
-  if (openEnd) {
-    const isFaulty = (m: WordMeta) => faulty.has(`${m.ayahIndex}:${m.refWord}`);
-    const reachedMeta = wordsMeta.filter((m) => m.status !== "pending" && m.status !== "unknown");
-    let lastOk = -1;
-    reachedMeta.forEach((m, k) => {
-      if (!isFaulty(m)) lastOk = k;
+  const reachedUntil = [...revealedUntil];
+  let blocked: WordRef[] = [];
+  let shown = revealedUntil;
+  if (openEnd) ({ blocked, revealedUntil: shown } = holdBack(wordsMeta, faulty, reachedUntil));
+  return {
+    evidence,
+    mistakes,
+    wordsMeta,
+    attempts,
+    reached,
+    revealedUntil: shown,
+    reachedUntil,
+    blocked,
+  };
+}
+
+/**
+ * Live: a wrong word is not shown. The learner may go back, but cannot move on until the word after it has
+ * been said correctly. The wrong words after the last correct one are held back, and nothing after them is shown.
+ * `faulty` holds `${ayahIndex}:${refWord}` of every word judged wrong (skipped words included).
+ */
+export function holdBack(
+  wordsMeta: readonly WordMeta[],
+  faulty: ReadonlySet<string>,
+  reachedUntil: readonly number[],
+): { blocked: WordRef[]; revealedUntil: number[] } {
+  const revealedUntil = [...reachedUntil];
+  const reachedMeta = wordsMeta.filter((m) => m.status !== "pending" && m.status !== "unknown");
+  let lastOk = -1;
+  reachedMeta.forEach((m, k) => {
+    if (!faulty.has(`${m.ayahIndex}:${m.refWord}`)) lastOk = k;
+  });
+  const blocked: WordRef[] = reachedMeta
+    .slice(lastOk + 1)
+    .map((m) => ({ ayahIndex: m.ayahIndex, wordIndex: m.wordIndex }));
+  const first = blocked[0];
+  if (first)
+    revealedUntil.forEach((until, ayahIndex) => {
+      if (ayahIndex < first.ayahIndex) return;
+      const mine = blocked.filter((b) => b.ayahIndex === ayahIndex).map((b) => b.wordIndex);
+      revealedUntil[ayahIndex] = mine.length ? Math.min(until, ...mine) : 0;
     });
-    for (const m of reachedMeta.slice(lastOk + 1))
-      blocked.push({ ayahIndex: m.ayahIndex, wordIndex: m.wordIndex });
-    const first = blocked[0];
-    if (first)
-      revealedUntil.forEach((until, ayahIndex) => {
-        if (ayahIndex < first.ayahIndex) return;
-        const mine = blocked.filter((b) => b.ayahIndex === ayahIndex).map((b) => b.wordIndex);
-        revealedUntil[ayahIndex] = mine.length ? Math.min(until, ...mine) : 0;
-      });
-  }
-  return { evidence, mistakes, wordsMeta, attempts, reached, revealedUntil, blocked };
+  return { blocked, revealedUntil };
 }
 
 export type UnitDiffResult = ReturnType<typeof unitDiffToEvidence>;
