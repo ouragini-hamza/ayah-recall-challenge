@@ -8,12 +8,8 @@ import { mapAlignedCorrections, type AlignedAyahEvidence } from "@/lib/assessmen
 import { headSetFrom, judgeFinal } from "@/lib/assessment/final-judge";
 import { applyHints, nextHintWord, type HintedWord } from "@/lib/assessment/hints";
 import { quranLab } from "@/lib/assessment/quranlab";
-import {
-  unitDiffToEvidence,
-  type ExpectedAyahUnits,
-  type UnitRun,
-  type WordRef,
-} from "@/lib/assessment/unit-diff";
+import { HeadAccumulator, judgeLive, type LiveJudgement } from "@/lib/assessment/live-judge";
+import type { ExpectedAyahUnits, UnitRun, WordRef } from "@/lib/assessment/unit-diff";
 import { playBeep, primeBeep } from "@/lib/audio/beep";
 import type { Ayah } from "@/lib/quran/types";
 import { LivePassage } from "./live-passage";
@@ -33,6 +29,7 @@ interface LiveView {
   evidence: AlignedAyahEvidence[];
   revealedUntil: number[];
   blocked: WordRef[];
+  method: LiveJudgement["method"];
   heard: number;
   confirmed: number;
 }
@@ -64,6 +61,11 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
     hints: [] as HintedWord[],
     /** The first held-back word the warning sound was played for. */
     beepedFor: null as string | null,
+    /** The model's raw output of every chunk of this take, joined, for the calibrated readout. */
+    heads: new HeadAccumulator(),
+    calibration: null as Readonly<Record<string, unknown>> | null,
+    judged: null as LiveJudgement | null,
+    judgedFor: -1,
   });
 
   useEffect(() => {
@@ -95,6 +97,9 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
     setPhase("starting");
     primeBeep();
     s.beepedFor = null;
+    s.heads.reset();
+    s.judged = null;
+    s.judgedFor = -1;
     try {
       const model = await quranLab.load();
       await quranLab.disableSharing();
@@ -111,6 +116,7 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
         });
       }
       s.model = model;
+      s.calibration = model.calibration ? model.calibration.context(model.defaultContext) : null;
       s.reference = reference;
       s.vocab = Array.from({ length: model.tokens.count }, (_, id) => model.tokens.name(id));
       s.lastTokens = [];
@@ -127,6 +133,7 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
         evidence: [],
         revealedUntil: ayahs.map(() => 0),
         blocked: [],
+        method: "greedy",
         heard: 0,
         confirmed: 0,
       });
@@ -138,9 +145,25 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
             const decoded = chunk.decoded;
             s.lastTokens = decoded.tokens.map((t) => ({ id: t.id, confidence: t.confidence }));
             const confirmed = s.lastTokens.slice(0, decoded.settled);
-            const out = unitDiffToEvidence(ayahs, runFor(confirmed), promptWords, {
-              openEnd: true,
-            });
+            s.heads.add(
+              chunk.heads.get("log_probs"),
+              chunk.heads.get("inter1_log_probs"),
+              decoded.frames.length,
+            );
+            // Judged again only when more sounds are confirmed: the readout is the costly part.
+            if (!s.judged || s.judgedFor !== confirmed.length) {
+              const last = decoded.settled > 0 ? decoded.tokens[decoded.settled - 1] : undefined;
+              s.judged = judgeLive(
+                ayahs,
+                runFor(confirmed),
+                promptWords,
+                s.heads,
+                s.calibration,
+                last ? last.lastMs : null,
+              );
+              s.judgedFor = confirmed.length;
+            }
+            const out = s.judged;
             // A word said wrongly: one soft warning sound, once, when it is first held back.
             const first = out.blocked[0];
             const heldKey = first ? `${first.ayahIndex}:${first.wordIndex}` : null;
@@ -150,6 +173,7 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
               evidence: out.evidence,
               revealedUntil: out.revealedUntil,
               blocked: out.blocked,
+              method: out.method,
               heard: s.lastTokens.length,
               confirmed: confirmed.length,
             });
@@ -278,6 +302,12 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
             تستطيع المواصلة إلا بقراءة الكلمة التي بعدها صحيحة، فتظهر عندها حمراء. مرّر المؤشر على
             الكلمة الحمراء لرؤية الصواب وما سُمع منك. الكلمات التي كشفتَها بالمساعدة عليها خط ذهبي
             متقطع.
+          </p>
+          <p className="text-xs text-muted-foreground">
+            طريقة الحكم الآن:{" "}
+            {view.method === "readout"
+              ? "مقياس Quran Lab المعايَر (الأدق)"
+              : "مقارنة مبسّطة للحروف فقط (احتياطية)"}
           </p>
         </>
       )}
