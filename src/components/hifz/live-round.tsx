@@ -12,7 +12,9 @@ import {
   unitDiffToEvidence,
   type ExpectedAyahUnits,
   type UnitRun,
+  type WordRef,
 } from "@/lib/assessment/unit-diff";
+import { playBeep, primeBeep } from "@/lib/audio/beep";
 import type { Ayah } from "@/lib/quran/types";
 import { LivePassage } from "./live-passage";
 
@@ -30,6 +32,7 @@ interface Heard {
 interface LiveView {
   evidence: AlignedAyahEvidence[];
   revealedUntil: number[];
+  blocked: WordRef[];
   heard: number;
   confirmed: number;
 }
@@ -59,6 +62,8 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
     closed: false,
     finishing: false,
     hints: [] as HintedWord[],
+    /** The first held-back word the warning sound was played for. */
+    beepedFor: null as string | null,
   });
 
   useEffect(() => {
@@ -88,6 +93,8 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
     setView(null);
     setHints([]);
     setPhase("starting");
+    primeBeep();
+    s.beepedFor = null;
     try {
       const model = await quranLab.load();
       await quranLab.disableSharing();
@@ -119,6 +126,7 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
       setView({
         evidence: [],
         revealedUntil: ayahs.map(() => 0),
+        blocked: [],
         heard: 0,
         confirmed: 0,
       });
@@ -133,9 +141,15 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
             const out = unitDiffToEvidence(ayahs, runFor(confirmed), promptWords, {
               openEnd: true,
             });
+            // A word said wrongly: one soft warning sound, once, when it is first held back.
+            const first = out.blocked[0];
+            const heldKey = first ? `${first.ayahIndex}:${first.wordIndex}` : null;
+            if (heldKey && heldKey !== s.beepedFor) playBeep();
+            s.beepedFor = heldKey;
             setView({
               evidence: out.evidence,
               revealedUntil: out.revealedUntil,
+              blocked: out.blocked,
               heard: s.lastTokens.length,
               confirmed: confirmed.length,
             });
@@ -255,11 +269,14 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
             ayahs={ayahs}
             revealedUntil={view.revealedUntil}
             evidence={view.evidence}
+            blocked={view.blocked}
             hinted={hints}
           />
           <p className="text-xs text-muted-foreground">
-            سُمع {view.heard} صوتًا، تأكّد منها {view.confirmed}. تظهر الكلمة بعد التأكد من نطقها. مرّر
-            المؤشر على الكلمة الملوّنة لمعرفة السبب. الكلمات التي كشفتَها بالمساعدة عليها خط ذهبي
+            سُمع {view.heard} صوتًا، تأكّد منها {view.confirmed}. تظهر الكلمة الصحيحة بعد التأكد من
+            نطقها. الكلمة التي تنطقها خطأ لا تظهر: يبقى مكانها فارغًا بخط أحمر مع تنبيه صوتي، ولا
+            تستطيع المواصلة إلا بقراءة الكلمة التي بعدها صحيحة، فتظهر عندها حمراء. مرّر المؤشر على
+            الكلمة الحمراء لرؤية الصواب وما سُمع منك. الكلمات التي كشفتَها بالمساعدة عليها خط ذهبي
             متقطع.
           </p>
         </>
