@@ -285,9 +285,7 @@ export function applyWordReadout(
     seen.set(base, times + 1);
     return `${base}#${times}`;
   });
-  const known = signatures.map((sig, k) =>
-    cache && k < stable ? (cache.get(sig) ?? null) : null,
-  );
+  const known = signatures.map((sig, k) => (cache && k < stable ? (cache.get(sig) ?? null) : null));
   const scored = scoreWords(
     heads,
     al,
