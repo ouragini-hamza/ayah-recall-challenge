@@ -13,6 +13,7 @@ import {
   readCalibration,
   scoreWords,
   DEFAULT_FUSION,
+  type WordScore,
 } from "./word-readout";
 
 /** Synthetic audio: each token fills `width` frames, with a blank frame between tokens. */
@@ -331,6 +332,25 @@ describe("applyWordReadout (An-Nahl 16:59, real learner sounds as synthetic audi
         Array.from(Float32Array.from(whole.values)),
       );
       expect(acc.headSet(4)!.logProbs.frames).toBe(4);
+    });
+
+    it("gives the same judgement with kept scores as when every word is scored again", () => {
+      const cache = new Map<string, WordScore>();
+      const judgeAt = (k: number, kept?: Map<string, WordScore>) => {
+        const heard = heardIds.slice(0, k);
+        const post = audio(heard, vocab.length);
+        const acc = new HeadAccumulator();
+        acc.add(chunk(post), chunk(post), post.frames);
+        return judgeLive([ayah], run(heard), 0, acc, null, post.frames * 40, kept);
+      };
+      for (const k of [20, 33, 47, 60, heardIds.length]) {
+        const withCache = judgeAt(k, cache);
+        const fresh = judgeAt(k);
+        expect(withCache.evidence).toEqual(fresh.evidence);
+        expect(withCache.blocked).toEqual(fresh.blocked);
+        expect(withCache.revealedUntil).toEqual(fresh.revealedUntil);
+      }
+      expect(cache.size).toBeGreaterThan(0);
     });
 
     it("refuses chunks that do not add up to the take", () => {
