@@ -9,7 +9,13 @@
 import type { Ayah } from "@/lib/quran/types";
 import type { AlignedAyahEvidence } from "./corrections";
 import { holdBack, unitDiffToEvidence, type UnitRun, type WordRef } from "./unit-diff";
-import { applyWordReadout, readCalibration, type HeadSet, type Preset } from "./word-readout";
+import {
+  applyWordReadout,
+  readCalibration,
+  type HeadSet,
+  type Preset,
+  type WordScore,
+} from "./word-readout";
 
 /** Live and final judging use the same threshold, so a word is not wrong in one and right in the other. */
 export const LIVE_PRESET: Preset = "general";
@@ -102,6 +108,8 @@ export function judgeLive(
   calibration: Readonly<Record<string, unknown>> | null | undefined,
   /** End of the last settled sound, in ms; null when nothing is settled yet. */
   heardMs: number | null,
+  /** Scores of the words said long enough ago, kept between updates so only the last words are scored again. */
+  cache?: Map<string, WordScore>,
 ): LiveJudgement {
   const base = unitDiffToEvidence(ayahs, run, promptWords, { openEnd: true });
   const plain: LiveJudgement = {
@@ -114,13 +122,10 @@ export function judgeLive(
   try {
     const limit = Math.ceil(heardMs / accumulated.frameMs) + TAIL_FRAMES;
     const heads = accumulated.headSet(limit);
-    const out = applyWordReadout(
-      ayahs,
-      base,
-      run,
-      heads,
-      readCalibration(calibration, LIVE_PRESET),
-    );
+    const out = applyWordReadout(ayahs, base, run, heads, {
+      ...readCalibration(calibration, LIVE_PRESET),
+      ...(cache ? { cache } : {}),
+    });
     if (!out) return plain;
     const faulty = new Set<string>();
     for (const meta of base.wordsMeta) {
