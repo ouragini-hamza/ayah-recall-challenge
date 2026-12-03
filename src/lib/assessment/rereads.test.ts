@@ -136,9 +136,9 @@ describe("a word is judged once, by its first complete reading", () => {
 });
 
 describe("a re-read is recognised, not judged again", () => {
-  it("lists the words the learner is reading again", () => {
+  it("names the word being read again, not the whole stretch", () => {
     const r = live([...said(0, 5), ...said(3, 4)]);
-    expect(r.rereading.map((w) => w.wordIndex)).toEqual([3, 4]);
+    expect(r.rereading.map((w) => w.wordIndex)).toEqual([4]);
   });
 
   it("lists nothing when the learner only goes forward", () => {
@@ -184,5 +184,32 @@ describe("a different word in the place of the right one", () => {
     const r = live([...said(0, 4), 20, 36]);
     expect(r.blocked).toEqual([]);
     expect(r.reached[0]).toBe(5);
+  });
+});
+
+describe("the mark for a word read again moves with the learner", () => {
+  const judged = (heard: number[]) => {
+    const post = audio(heard, vocab.length);
+    const part = { frames: post.frames, classes: post.classes, frameMs: 40, values: post.values };
+    const acc = new HeadAccumulator();
+    acc.add(part, part, post.frames);
+    return judgeLive([ayah], run(heard), 0, acc, null, post.frames * 40);
+  };
+
+  it("marks only the word being read now, not the whole stretch", () => {
+    expect(judged([...said(0, 7), ...said(3, 4)]).rereading.map((w) => w.wordIndex)).toEqual([4]);
+    expect(judged([...said(0, 7), ...said(3, 3)]).rereading.map((w) => w.wordIndex)).toEqual([3]);
+  });
+
+  it("marks nothing once the learner is past where they had got to", () => {
+    expect(judged([...said(0, 5), ...said(3, 8)]).rereading).toEqual([]);
+  });
+
+  it("marks nothing when the ayah is finished", () => {
+    expect(judged([...said(0, 18), ...said(16, 18)]).rereading).toEqual([]);
+  });
+
+  it("marks nothing when the learner only reads forward", () => {
+    expect(judged(said(0, 6)).rereading).toEqual([]);
   });
 });
