@@ -54,11 +54,26 @@ type Op =
 export const RESTART_PENALTY = 1.5;
 
 /**
+ * Cost of a heard sound that belongs to no expected sound. A little above that of reading it as another sound in
+ * its place, so a different word said where a word is expected is a wrong word, not a string of extra sounds
+ * stuck to the word before it.
+ */
+export const EXTRA_SOUND_COST = 1.05;
+
+/**
  * A word counts as recited only if at least this share of its sounds matched. Sounds heard after the
  * learner has stopped (breath, noise, a remark) would otherwise be paired with the next words at a
  * lower cost than leaving those words unsaid.
  */
 export const MIN_MATCH_RATIO = 0.5;
+
+/**
+ * A word said wrongly in full: at least this many of its sounds were heard as other sounds, with confidence.
+ * A breath or a remark gives one or two doubtful sounds; a different word gives its own run of clear ones.
+ */
+export const MIN_WRONG_WORD_SOUNDS = 3;
+/** A word with this share of its sounds wrong (or missing) is a wrong word, whatever the calibrated readout says. */
+export const WRONG_WORD_SHARE = 0.5;
 
 const isVowel = (name: string) => VOWELS.has(name);
 const vowelBase = (name: string) => name.charAt(0);
@@ -83,6 +98,8 @@ function align(
   heardNames: readonly string[],
   openEnd: boolean,
   wordStart: readonly boolean[],
+  /** Live: where the learner had already got to. Of equally good readings, the one that ends there or further wins. */
+  minEnd: number,
 ): { ops: Op[]; end: number } {
   const m = heardNames.length;
   // Live: the learner has only reached part of the passage, so only look a little past the sounds heard.
@@ -108,12 +125,12 @@ function align(
     post[i] = pre[i]!;
   }
   for (let j = 1; j <= m; j++) {
-    pre[0] = post[0]! + 1;
+    pre[0] = post[0]! + EXTRA_SOUND_COST;
     bp[j] = 2;
     for (let i = 1; i <= n; i++) {
       const diag = post[i - 1]! + pair(expectedNames[i - 1]!, heardNames[j - 1]!);
       const del = pre[i - 1]! + delCost(i - 1);
-      const ins = post[i]! + 1;
+      const ins = post[i]! + EXTRA_SOUND_COST;
       let best = diag;
       let how = 0;
       // On a tie prefer deleting the expected sound, so heard sounds are matched at the earliest place
@@ -153,15 +170,14 @@ function align(
   let end = n;
   if (openEnd) {
     // Everything heard is explained by an expected prefix; the rest is simply not recited yet (no cost).
-    // Ties prefer the shorter prefix so words are never claimed as reached without evidence.
-    let best = post[0]!;
-    end = 0;
-    for (let k = 1; k <= n; k++) {
-      if (post[k]! < best - EPS) {
-        best = post[k]!;
-        end = k;
-      }
-    }
+    // Of equally good prefixes, one that reaches the learner's earlier progress wins (a re-read fragment that also
+    // occurs earlier in the passage must not drag the learner back); otherwise the shortest, so words are never
+    // claimed as reached without evidence.
+    let best = Number.POSITIVE_INFINITY;
+    for (let k = 0; k <= n; k++) if (post[k]! < best) best = post[k]!;
+    const ties: number[] = [];
+    for (let k = 0; k <= n; k++) if (post[k]! <= best + EPS) ties.push(k);
+    end = ties.find((k) => k >= minEnd) ?? ties[0]!;
   }
   const ops: Op[] = [];
   let i = end;
@@ -207,6 +223,10 @@ export interface WordMeta {
   /** The sounds heard for the word in its latest attempt, in order. */
   heardNames: string[];
   status: "recited" | "omitted" | "pending" | "prompt_recited" | "prompt_skipped" | "unknown";
+  /** Share of the word's sounds that were said as other sounds or not said. */
+  mismatch: number;
+  /** A differing sound was heard with low confidence. */
+  unsure: boolean;
 }
 
 /** The part of a word the learner said in one attempt (an attempt ends when they go back to re-read). */
@@ -230,12 +250,11 @@ interface WordFinding {
   prompt: boolean;
   /** Live only: the learner has not reached this word yet. */
   pending: boolean;
-  /** The first complete attempt in which the word was said wrongly, before the learner re-read it. */
-  prior: PriorFault | null;
+  /** The first complete attempt at the word. Once a word has been judged, re-reading it never changes that. */
+  first: FirstAttempt | null;
 }
 
-/** A wrong first attempt stays counted even when the learner re-reads the word correctly. */
-type PriorFault = Pick<WordFinding, "subs" | "deleted" | "extra" | "heard"> & { matched: number };
+type FirstAttempt = Pick<WordFinding, "subs" | "deleted" | "extra" | "heard"> & { matched: number };
 
 /** The word `wordIndex` of ayah `ayahIndex`, as the live view needs it. */
 export interface WordRef {
@@ -243,11 +262,16 @@ export interface WordRef {
   wordIndex: number;
 }
 
+function saidWrongWord(f: Pick<WordFinding, "subs">): boolean {
+  const sure = f.subs.filter((s) => !s.low).length;
+  return f.subs.length >= MIN_WRONG_WORD_SOUNDS && sure >= 0.7 * f.subs.length;
+}
+
 export function unitDiffToEvidence(
   ayahs: readonly Ayah[],
   run: UnitRun,
   promptWords: number,
-  options: { openEnd?: boolean } = {},
+  options: { openEnd?: boolean; minEnd?: number } = {},
 ): {
   evidence: AlignedAyahEvidence[];
   mistakes: WordMistake[];
@@ -261,6 +285,10 @@ export function unitDiffToEvidence(
   revealedUntil: number[];
   /** Live: like `revealedUntil` before wrong words are held back. */
   reachedUntil: number[];
+  /** Live: words the learner is reading again (already judged); they are shown apart and not judged again. */
+  rereading: WordRef[];
+  /** Live: how many expected sounds the learner has reached, to keep a re-read from dragging them back. */
+  frontier: number;
   /** Live: wrong words held back (shown as an empty place) until the next word is said correctly. */
   blocked: WordRef[];
 } {
@@ -294,6 +322,7 @@ export function unitDiffToEvidence(
     heard.map((t) => name(t.id)),
     openEnd,
     wordStart,
+    options.minEnd ?? 0,
   );
   const findings = new Map<string, WordFinding>();
   const keyOf = (u: ExpectedUnit) => `${u.ayahIndex}:${u.refWord}`;
@@ -308,7 +337,7 @@ export function unitDiffToEvidence(
       heard: [],
       prompt: u.prompt,
       pending: false,
-      prior: null,
+      first: null,
     };
     f.total++;
     findings.set(key, f);
@@ -322,6 +351,8 @@ export function unitDiffToEvidence(
   // Each time the learner goes back and re-reads, a word's earlier findings are replaced by the latest.
   let attempt = 0;
   const attemptOf = new Map<string, number>();
+  /** In how many attempts each word was touched. */
+  const attemptsAt = new Map<string, number>();
   const attemptParts: Map<string, { units: number[]; said: boolean }>[] = [new Map()];
   const flushInsertions = (target: ExpectedUnit) => {
     for (const ins of pendingInsertions.splice(0)) {
@@ -336,12 +367,11 @@ export function unitDiffToEvidence(
     const key = keyOf(unit);
     const f = findings.get(key)!;
     if (attemptOf.get(key) !== attempt) {
-      // The learner is re-reading this word: remember a complete, wrong earlier attempt (the first one counts).
+      // The learner is re-reading this word: remember its first complete attempt, right or wrong. That one decides.
       const saidBefore = f.matched + f.subs.length > 0;
       const wholeBefore = f.matched + f.subs.length + f.deleted.length === f.total;
-      const wrongBefore = f.subs.length > 0 || f.deleted.length > 0 || f.extra.length > 0;
-      if (attemptOf.has(key) && !f.prior && saidBefore && wholeBefore && wrongBefore)
-        f.prior = {
+      if (attemptOf.has(key) && !f.first && saidBefore && wholeBefore)
+        f.first = {
           matched: f.matched,
           subs: f.subs,
           deleted: f.deleted,
@@ -354,6 +384,7 @@ export function unitDiffToEvidence(
       f.extra = [];
       f.heard = [];
       attemptOf.set(key, attempt);
+      attemptsAt.set(key, (attemptsAt.get(key) ?? 0) + 1);
     }
     lastUnitOf.set(key, Math.max(lastUnitOf.get(key) ?? 0, unitIndex + 1));
     const part = attemptParts[attempt]!.get(key) ?? { units: [], said: false };
@@ -406,22 +437,25 @@ export function unitDiffToEvidence(
   orderedKeys.forEach((k, idx) => {
     const f = findings.get(k)!;
     if (idx <= lastSolid || f.prompt || (f.matched === 0 && f.subs.length === 0)) return;
+    // Several clearly heard sounds that are not the word's own are a different word said in its place, not noise.
+    if (saidWrongWord(f)) return;
     noise.add(k);
     f.matched = 0;
     f.subs = [];
     f.extra = [];
     f.heard = [];
-    f.prior = null;
+    f.first = null;
     f.deleted = new Array<string>(f.total).fill("");
   });
-  // A word read wrongly and then re-read correctly stays wrong: the first mistake counts.
+  // A word is judged by its first complete attempt: read wrongly and then right stays wrong, read right and then
+  // wrongly (or matched to a similar passage elsewhere while re-reading) stays right.
   for (const f of findings.values()) {
-    if (!f.prior || f.matched !== f.total || f.extra.length) continue;
-    f.matched = f.prior.matched;
-    f.subs = f.prior.subs;
-    f.deleted = f.prior.deleted;
-    f.extra = f.prior.extra;
-    f.heard = f.prior.heard;
+    if (!f.first) continue;
+    f.matched = f.first.matched;
+    f.subs = f.first.subs;
+    f.deleted = f.first.deleted;
+    f.extra = f.first.extra;
+    f.heard = f.first.heard;
   }
   // Live: how far the learner has really got, ignoring noise and earlier attempts that were re-read.
   let reachedEnd = 0;
@@ -504,6 +538,8 @@ export function unitDiffToEvidence(
         text: word.text,
         ids: idsByWord.get(`${ayahIndex}:${refWord}`) ?? [],
         heardNames: f?.heard ?? [],
+        mismatch: f ? (f.subs.length + f.deleted.length) / Math.max(1, f.total) : 0,
+        unsure: !!f && (f.subs.some((x) => x.low) || f.extra.some((x) => x.low)),
         status: !f
           ? "unknown"
           : f.pending
@@ -580,6 +616,14 @@ export function unitDiffToEvidence(
   let blocked: WordRef[] = [];
   let shown = revealedUntil;
   if (openEnd) ({ blocked, revealedUntil: shown } = holdBack(wordsMeta, faulty, reachedUntil));
+  const rereading: WordRef[] = [];
+  const latest = attemptParts[attemptParts.length - 1]!;
+  if (attemptParts.length > 1)
+    for (const meta of wordsMeta) {
+      const key = `${meta.ayahIndex}:${meta.refWord}`;
+      if (latest.get(key)?.said && (attemptsAt.get(key) ?? 0) >= 2 && !noise.has(key))
+        rereading.push({ ayahIndex: meta.ayahIndex, wordIndex: meta.wordIndex });
+    }
   return {
     evidence,
     mistakes,
@@ -588,6 +632,8 @@ export function unitDiffToEvidence(
     reached,
     revealedUntil: shown,
     reachedUntil,
+    rereading,
+    frontier: reachedEnd,
     blocked,
   };
 }

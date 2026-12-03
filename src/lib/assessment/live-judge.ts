@@ -96,6 +96,10 @@ export interface LiveJudgement {
   evidence: AlignedAyahEvidence[];
   revealedUntil: number[];
   blocked: WordRef[];
+  /** Words the learner is reading again: shown apart and not judged again. */
+  rereading: WordRef[];
+  /** How far the learner has got (expected sounds); pass it back as `minEnd` on the next update. */
+  frontier: number;
   /** `readout`: judged by the calibrated readout. `greedy`: the plain comparison (letters only). */
   method: "readout" | "greedy";
 }
@@ -110,12 +114,16 @@ export function judgeLive(
   heardMs: number | null,
   /** Scores of the words said long enough ago, kept between updates so only the last words are scored again. */
   cache?: Map<string, WordScore>,
+  /** Where the learner had already got to, so a re-read fragment is not matched to an earlier passage. */
+  minEnd = 0,
 ): LiveJudgement {
-  const base = unitDiffToEvidence(ayahs, run, promptWords, { openEnd: true });
+  const base = unitDiffToEvidence(ayahs, run, promptWords, { openEnd: true, minEnd });
   const plain: LiveJudgement = {
     evidence: base.evidence,
     revealedUntil: base.revealedUntil,
     blocked: base.blocked,
+    rereading: base.rereading,
+    frontier: base.frontier,
     method: "greedy",
   };
   if (!accumulated || heardMs === null) return plain;
@@ -136,7 +144,13 @@ export function judgeLive(
       if (covered) faulty.add(`${meta.ayahIndex}:${meta.refWord}`);
     }
     const held = holdBack(base.wordsMeta, faulty, base.reachedUntil);
-    return { evidence: out.evidence, ...held, method: "readout" };
+    return {
+      evidence: out.evidence,
+      ...held,
+      rereading: base.rereading,
+      frontier: base.frontier,
+      method: "readout",
+    };
   } catch (error) {
     console.error("[live-judge] readout failed, using the plain comparison", error);
     return plain;
