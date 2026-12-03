@@ -10,6 +10,8 @@ const arabicNumber = (n: number) => String(n).replace(/\d/g, (d) => DIGITS[Numbe
 
 /** Every mistake looks the same: the word is red. */
 const WRONG = "bg-destructive-soft text-destructive";
+/** Words the learner is reading again: shown apart, light brown, and not judged again. */
+const REREAD = "bg-[#a47c52]/10 text-[#a47c52]";
 
 interface LivePassageProps {
   ayahs: readonly Ayah[];
@@ -18,6 +20,8 @@ interface LivePassageProps {
   evidence: readonly AlignedAyahEvidence[];
   /** Words said wrongly: shown as an empty place with a red line until the learner goes on correctly. */
   blocked?: readonly WordRef[];
+  /** Words the learner is reading again. */
+  rereading?: readonly WordRef[];
   /** Words the learner revealed with the help button; shown even though they were not recited. */
   hinted?: readonly HintedWord[];
 }
@@ -28,10 +32,12 @@ export function LivePassage({
   revealedUntil,
   evidence,
   blocked = [],
+  rereading = [],
   hinted = [],
 }: LivePassageProps) {
   const hintKeys = new Set(hinted.map((h) => `${h.ayahIndex}:${h.wordIndex}`));
   const blockedKeys = new Set(blocked.map((b) => `${b.ayahIndex}:${b.wordIndex}`));
+  const rereadKeys = new Set(rereading.map((b) => `${b.ayahIndex}:${b.wordIndex}`));
   return (
     <p lang="ar" dir="rtl" className="quran-text text-3xl leading-[2.6] sm:text-4xl">
       {ayahs.map((ayah, ayahIndex) => {
@@ -67,7 +73,13 @@ export function LivePassage({
                   title={isHint ? "كلمة كشفتَها بزرّ المساعدة" : issue?.explanation}
                   className={cn(
                     "rounded-md px-1 transition-colors",
-                    index >= until ? "text-muted-foreground" : issue ? WRONG : "text-success",
+                    index >= until
+                      ? "text-muted-foreground"
+                      : rereadKeys.has(`${ayahIndex}:${index}`)
+                        ? REREAD
+                        : issue
+                          ? WRONG
+                          : "text-success",
                     issue?.reviewNeeded && "underline decoration-dashed",
                     isHint && "border-b-2 border-dashed border-gold",
                   )}

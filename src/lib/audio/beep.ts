@@ -9,29 +9,42 @@ export function primeBeep(): void {
       (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Ctor) return;
     context ??= new Ctor();
-    if (context.state === "suspended") void context.resume();
+    if (context.state !== "running") void context.resume();
   } catch {
     /* no sound available */
   }
 }
 
-export function playBeep(): void {
+/** The state of the browser's audio (`running` is the only one that plays), for showing why there is no sound. */
+export function beepState(): string {
+  return context ? context.state : "none";
+}
+
+/** Plays the warning sound (and a short vibration where the device has one). False when it could not start. */
+export function playBeep(): boolean {
   try {
     const ctx = context;
-    if (!ctx || ctx.state !== "running") return;
-    const now = ctx.currentTime;
-    const tone = ctx.createOscillator();
-    const volume = ctx.createGain();
-    tone.type = "sine";
-    tone.frequency.setValueAtTime(392, now);
-    tone.frequency.linearRampToValueAtTime(311, now + 0.2);
-    volume.gain.setValueAtTime(0.0001, now);
-    volume.gain.exponentialRampToValueAtTime(0.07, now + 0.03);
-    volume.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
-    tone.connect(volume).connect(ctx.destination);
-    tone.start(now);
-    tone.stop(now + 0.26);
+    if (!ctx) return false;
+    const play = () => {
+      const now = ctx.currentTime;
+      const tone = ctx.createOscillator();
+      const volume = ctx.createGain();
+      tone.type = "sine";
+      tone.frequency.setValueAtTime(440, now);
+      tone.frequency.linearRampToValueAtTime(330, now + 0.26);
+      volume.gain.setValueAtTime(0.0001, now);
+      volume.gain.exponentialRampToValueAtTime(0.4, now + 0.03);
+      volume.gain.exponentialRampToValueAtTime(0.0001, now + 0.3);
+      tone.connect(volume).connect(ctx.destination);
+      tone.start(now);
+      tone.stop(now + 0.32);
+    };
+    // The phone can pause the audio while the microphone opens; wake it before playing.
+    if (ctx.state === "running") play();
+    else void ctx.resume().then(play, () => undefined);
+    navigator.vibrate?.(80);
+    return true;
   } catch {
-    /* no sound available */
+    return false;
   }
 }

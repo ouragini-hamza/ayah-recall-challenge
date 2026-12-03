@@ -25,7 +25,7 @@ import {
   swapMessage,
   wordFaultMessage,
 } from "./messages-ar";
-import type { UnitDiffResult, UnitRun } from "./unit-diff";
+import { WRONG_WORD_SHARE, type UnitDiffResult, type UnitRun } from "./unit-diff";
 
 export interface Fusion {
   consSub: number;
@@ -269,8 +269,8 @@ export function applyWordReadout(
 } | null {
   if (!heads) return null;
   // Everything the learner said is in the audio, including attempts they later re-read, so every
-  // attempt is part of the scored path. A word counts as wrong if any complete attempt at it was wrong,
-  // even when the learner then re-read it correctly: the first mistake counts.
+  // attempt is part of the scored path, so the audio lines up with it. A word is judged by its first complete
+  // attempt: read wrongly and then re-read correctly it stays wrong, read right and then re-read it stays right.
   const parts = base.attempts.flat().filter((part) => part.ids.length > 0);
   if (parts.length === 0) return null;
   const al = alphabetFrom(run.vocab, run.blankId, run.wordBarId);
@@ -305,25 +305,37 @@ export function applyWordReadout(
     const key = `${meta.ayahIndex}:${meta.refWord}`;
     const k = lastPart.get(key);
     if (k === undefined) continue;
-    let result = scored[k]!;
-    scores.set(key, result);
-    parts.forEach((part, other) => {
-      if (other === k || partKeys[other] !== key || !part.complete) return;
-      const earlier = scored[other]!;
-      if (earlier.best && earlier.score > result.score) result = earlier;
-    });
-    if (meta.status !== "recited" || !result.best || result.score < options.tau) continue;
-    const heardNames = heardForm(meta, result.best, name);
+    scores.set(key, scored[k]!);
+    // A word is judged by its first complete attempt; later readings of it never change that.
+    const firstComplete = parts.findIndex(
+      (part, other) => partKeys[other] === key && part.complete,
+    );
+    const result = scored[firstComplete >= 0 ? firstComplete : k]!;
+    const flaggedBy = meta.status === "recited" && result.best && result.score >= options.tau;
+    const heardNames = result.best ? heardForm(meta, result.best, name) : [];
+    // The readout looks for one wrong sound. A word said wrongly in full is still a wrong word.
+    const greedy =
+      !flaggedBy && meta.status === "recited" && meta.mismatch >= WRONG_WORD_SHARE && !meta.unsure
+        ? base.evidence[meta.ayahIndex]?.issues.find(
+            (issue) =>
+              issue.category !== "omitted" &&
+              meta.wordIndex >= issue.wordSpan.start &&
+              meta.wordIndex < issue.wordSpan.end,
+          )
+        : undefined;
+    if (!flaggedBy && !greedy) continue;
     const list = flagged.get(meta.ayahIndex) ?? [];
-    list.push({
-      id: `r${meta.ayahIndex}-${meta.refWord}`,
-      category: result.best.kind === "cons_sub" ? "substituted" : "pronunciation",
-      wordSpan: { start: meta.wordIndex, end: meta.wordIndex + 1 },
-      explanation: wordFaultMessage(meta.text, heardNames, describeEdit(result.best, name)),
-      detail: faultDetail(meta.text, meta.ids.map(name), heardNames),
-      confidence: null,
-      reviewNeeded: false,
-    });
+    if (greedy) list.push({ ...greedy, reviewNeeded: false });
+    else if (result.best)
+      list.push({
+        id: `r${meta.ayahIndex}-${meta.refWord}`,
+        category: result.best.kind === "cons_sub" ? "substituted" : "pronunciation",
+        wordSpan: { start: meta.wordIndex, end: meta.wordIndex + 1 },
+        explanation: wordFaultMessage(meta.text, heardNames, describeEdit(result.best, name)),
+        detail: faultDetail(meta.text, meta.ids.map(name), heardNames),
+        confidence: null,
+        reviewNeeded: false,
+      });
     flagged.set(meta.ayahIndex, list);
     mistakes.push({
       ayahKey: ayahs[meta.ayahIndex]!.key,
