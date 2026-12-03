@@ -11,7 +11,7 @@ import { quranLab } from "@/lib/assessment/quranlab";
 import { HeadAccumulator, judgeLive, type LiveJudgement } from "@/lib/assessment/live-judge";
 import type { ExpectedAyahUnits, UnitRun, WordRef } from "@/lib/assessment/unit-diff";
 import type { WordScore } from "@/lib/assessment/word-readout";
-import { playBeep, primeBeep } from "@/lib/audio/beep";
+import { beepState, playBeep, primeBeep } from "@/lib/audio/beep";
 import type { Ayah } from "@/lib/quran/types";
 import { LivePassage } from "./live-passage";
 
@@ -30,6 +30,7 @@ interface LiveView {
   evidence: AlignedAyahEvidence[];
   revealedUntil: number[];
   blocked: WordRef[];
+  rereading: WordRef[];
   method: LiveJudgement["method"];
   heard: number;
   confirmed: number;
@@ -50,6 +51,7 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
   const [note, setNote] = useState<string | null>(null);
   const [view, setView] = useState<LiveView | null>(null);
   const [hints, setHints] = useState<HintedWord[]>([]);
+  const [sound, setSound] = useState<string | null>(null);
   const state = useRef({
     session: null as TajweedSession | null,
     model: null as TajweedModel | null,
@@ -67,6 +69,8 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
     calibration: null as Readonly<Record<string, unknown>> | null,
     judged: null as LiveJudgement | null,
     judgedFor: -1,
+    /** How far the learner has got, so reading an earlier passage again does not drag them back. */
+    frontier: 0,
     /** Scores of words said long ago: kept so each update scores only the last words, not the whole take. */
     scores: new Map<string, WordScore>(),
   });
@@ -103,6 +107,7 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
     s.heads.reset();
     s.judged = null;
     s.judgedFor = -1;
+    s.frontier = 0;
     s.scores.clear();
     try {
       const model = await quranLab.load();
@@ -137,6 +142,7 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
         evidence: [],
         revealedUntil: ayahs.map(() => 0),
         blocked: [],
+        rereading: [],
         method: "greedy",
         heard: 0,
         confirmed: 0,
@@ -165,8 +171,10 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
                 s.calibration,
                 last ? last.lastMs : null,
                 s.scores,
+                s.frontier,
               );
               s.judgedFor = confirmed.length;
+              s.frontier = Math.max(s.frontier, s.judged.frontier);
             }
             const out = s.judged;
             // A word said wrongly: one soft warning sound, once, when it is first held back.
@@ -178,6 +186,7 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
               evidence: out.evidence,
               revealedUntil: out.revealedUntil,
               blocked: out.blocked,
+              rereading: out.rereading,
               method: out.method,
               heard: s.lastTokens.length,
               confirmed: confirmed.length,
@@ -241,6 +250,11 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
     }
   };
 
+  const testSound = () => {
+    primeBeep();
+    playBeep();
+    setTimeout(() => setSound(beepState()), 400);
+  };
   const revealNext = () => {
     const next = nextHintWord(ayahs, view?.revealedUntil ?? [], promptWords, hints);
     if (!next) return;
@@ -275,6 +289,9 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
           {phase === "finishing" && "جارٍ إنهاء الجولة…"}
         </p>
         <div className="flex flex-wrap items-center gap-2">
+          <Button type="button" variant="outline" onClick={testSound}>
+            تجربة صوت التنبيه
+          </Button>
           {phase === "listening" && (
             <Button type="button" variant="outline" onClick={revealNext} disabled={!canReveal}>
               <Lightbulb /> كشف الكلمة التالية
@@ -299,6 +316,7 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
             revealedUntil={view.revealedUntil}
             evidence={view.evidence}
             blocked={view.blocked}
+            rereading={view.rereading}
             hinted={hints}
           />
           <p className="text-xs text-muted-foreground">
@@ -306,7 +324,7 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
             نطقها. الكلمة التي تنطقها خطأ لا تظهر: يبقى مكانها فارغًا بخط أحمر مع تنبيه صوتي، ولا
             تستطيع المواصلة إلا بقراءة الكلمة التي بعدها صحيحة، فتظهر عندها حمراء. مرّر المؤشر على
             الكلمة الحمراء لرؤية الصواب وما سُمع منك. الكلمات التي كشفتَها بالمساعدة عليها خط ذهبي
-            متقطع.
+            متقطع. الكلمات التي تعيد قراءتها من الخلف تظهر بلون بني فاتح ولا ُعاد الحكم عليها.
           </p>
           <p className="text-xs text-muted-foreground">
             طريقة الحكم الآن:{" "}
@@ -315,6 +333,14 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
               : "مقارنة مبسّطة للحروف فقط (احتياطية)"}
           </p>
         </>
+      )}
+      {sound && (
+        <p className="text-xs text-muted-foreground">
+          حالة الصوت: {sound}.{" "}
+          {sound === "running"
+            ? "إن لم تسمع شيئًا فتحقق من مفتاح الكتم الجانبي ومستوى صوت الجهاز."
+            : "المتصفح لا يسمح بالصوت الآن؛ اضغط الزر مرة أخرى."}
+        </p>
       )}
       {note && <p className="text-sm text-muted-foreground">{note}</p>}
       {error && (
