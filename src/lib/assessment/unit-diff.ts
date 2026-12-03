@@ -285,7 +285,7 @@ export function unitDiffToEvidence(
   revealedUntil: number[];
   /** Live: like `revealedUntil` before wrong words are held back. */
   reachedUntil: number[];
-  /** Live: words the learner is reading again (already judged); they are shown apart and not judged again. */
+  /** Live: the word being read again right now (already judged, not judged again); empty otherwise. */
   rereading: WordRef[];
   /** Live: how many expected sounds the learner has reached, to keep a re-read from dragging them back. */
   frontier: number;
@@ -616,14 +616,26 @@ export function unitDiffToEvidence(
   let blocked: WordRef[] = [];
   let shown = revealedUntil;
   if (openEnd) ({ blocked, revealedUntil: shown } = holdBack(wordsMeta, faulty, reachedUntil));
+  // The word being read again right now: the last one said in the latest attempt, when it had been said before.
+  // The mark moves on with the learner, and is gone once the ayah is finished or the learner is past where they
+  // had got to.
   const rereading: WordRef[] = [];
-  const latest = attemptParts[attemptParts.length - 1]!;
-  if (attemptParts.length > 1)
-    for (const meta of wordsMeta) {
-      const key = `${meta.ayahIndex}:${meta.refWord}`;
-      if (latest.get(key)?.said && (attemptsAt.get(key) ?? 0) >= 2 && !noise.has(key))
-        rereading.push({ ayahIndex: meta.ayahIndex, wordIndex: meta.wordIndex });
+  if (attemptParts.length > 1) {
+    const latest = attemptParts[attemptParts.length - 1]!;
+    const said = wordsMeta.filter((m) => {
+      const key = `${m.ayahIndex}:${m.refWord}`;
+      return latest.get(key)?.said && !noise.has(key);
+    });
+    const current = said[said.length - 1];
+    if (current) {
+      const key = `${current.ayahIndex}:${current.refWord}`;
+      const lastInAyah = Math.max(
+        ...wordsMeta.filter((m) => m.ayahIndex === current.ayahIndex).map((m) => m.wordIndex),
+      );
+      if ((attemptsAt.get(key) ?? 0) >= 2 && current.wordIndex < lastInAyah)
+        rereading.push({ ayahIndex: current.ayahIndex, wordIndex: current.wordIndex });
     }
+  }
   return {
     evidence,
     mistakes,

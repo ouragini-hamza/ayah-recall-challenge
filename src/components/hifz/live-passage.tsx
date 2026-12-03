@@ -10,7 +10,7 @@ const arabicNumber = (n: number) => String(n).replace(/\d/g, (d) => DIGITS[Numbe
 
 /** Every mistake looks the same: the word is red. */
 const WRONG = "bg-destructive-soft text-destructive";
-/** Words the learner is reading again: shown apart, light brown, and not judged again. */
+/** The word being read again right now: light brown, not judged again. A word already marked wrong stays red. */
 const REREAD = "bg-[#a47c52]/10 text-[#a47c52]";
 
 interface LivePassageProps {
@@ -20,7 +20,7 @@ interface LivePassageProps {
   evidence: readonly AlignedAyahEvidence[];
   /** Words said wrongly: shown as an empty place with a red line until the learner goes on correctly. */
   blocked?: readonly WordRef[];
-  /** Words the learner is reading again. */
+  /** The word being read again right now. */
   rereading?: readonly WordRef[];
   /** Words the learner revealed with the help button; shown even though they were not recited. */
   hinted?: readonly HintedWord[];
@@ -73,12 +73,13 @@ export function LivePassage({
                   title={isHint ? "كلمة كشفتَها بزرّ المساعدة" : issue?.explanation}
                   className={cn(
                     "rounded-md px-1 transition-colors",
+                    // A mistake stays red, also while it is read again; only a word without one turns brown.
                     index >= until
                       ? "text-muted-foreground"
-                      : rereadKeys.has(`${ayahIndex}:${index}`)
-                        ? REREAD
-                        : issue
-                          ? WRONG
+                      : issue
+                        ? WRONG
+                        : rereadKeys.has(`${ayahIndex}:${index}`)
+                          ? REREAD
                           : "text-success",
                     issue?.reviewNeeded && "underline decoration-dashed",
                     isHint && "border-b-2 border-dashed border-gold",
