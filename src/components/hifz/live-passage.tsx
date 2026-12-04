@@ -4,6 +4,7 @@ import type { Ayah } from "@/lib/quran/types";
 import type { HintedWord } from "@/lib/assessment/hints";
 import type { WordRef } from "@/lib/assessment/unit-diff";
 import { cn } from "@/lib/utils";
+import { IssuePopover } from "./issue-popover";
 
 const DIGITS = "٠١٢٣٤٥٦٧٨٩";
 const arabicNumber = (n: number) => String(n).replace(/\d/g, (d) => DIGITS[Number(d)] ?? d);
@@ -67,10 +68,11 @@ export function LivePassage({
                 index < until
                   ? issues.find((i) => index >= i.wordSpan.start && index < i.wordSpan.end)
                   : undefined;
-              return (
+              const word = (
                 <span
                   key={index}
-                  title={isHint ? "كلمة كشفتَها بزرّ المساعدة" : issue?.explanation}
+                  title={isHint ? "كلمة كشفتَها بزرّ المساعدة" : undefined}
+                  tabIndex={issue ? 0 : undefined}
                   className={cn(
                     "rounded-md px-1 transition-colors",
                     // A mistake stays red, also while it is read again; only a word without one turns brown.
@@ -87,6 +89,17 @@ export function LivePassage({
                 >
                   {token.text}{" "}
                 </span>
+              );
+              return issue ? (
+                <IssuePopover
+                  key={index}
+                  detail={issue.detail}
+                  explanation={issue.explanation}
+                  uncertain={issue.reviewNeeded}
+                  trigger={word}
+                />
+              ) : (
+                word
               );
             })}
             {until > lastReal && lastReal >= 0 && (
