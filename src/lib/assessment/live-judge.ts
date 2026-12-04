@@ -152,7 +152,9 @@ export function judgeLive(
       const covered = out.evidence[meta.ayahIndex]?.issues.some(
         (issue) => meta.wordIndex >= issue.wordSpan.start && meta.wordIndex < issue.wordSpan.end,
       );
-      if (covered) faulty.add(`${meta.ayahIndex}:${meta.refWord}`);
+      const key = `${meta.ayahIndex}:${meta.refWord}`;
+      // A word read wrongly and then read again right stays wrong (it is shown red) but no longer holds the learner up.
+      if (covered && !out.corrected.has(key)) faulty.add(key);
     }
     const held = holdBack(base.wordsMeta, faulty, base.reachedUntil);
     return {
