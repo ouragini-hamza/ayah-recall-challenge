@@ -1,5 +1,5 @@
 import type { TajweedModel, TajweedSession } from "@quran-lab/tajweedformer";
-import { Lightbulb, Loader2, Mic, Square } from "lucide-react";
+import { Download, Lightbulb, Loader2, Mic, Square } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import { headSetFrom, judgeFinal } from "@/lib/assessment/final-judge";
 import { applyHints, nextHintWord, type HintedWord } from "@/lib/assessment/hints";
 import { quranLab } from "@/lib/assessment/quranlab";
 import { HeadAccumulator, judgeLive, type LiveJudgement } from "@/lib/assessment/live-judge";
+import { downloadJson, LiveTrace } from "@/lib/assessment/live-trace";
 import type { ExpectedAyahUnits, UnitRun, WordRef } from "@/lib/assessment/unit-diff";
 import type { WordScore } from "@/lib/assessment/word-readout";
 import { beepState, playBeep, primeBeep } from "@/lib/audio/beep";
@@ -73,6 +74,8 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
     frontier: 0,
     /** Scores of words said long ago: kept so each update scores only the last words, not the whole take. */
     scores: new Map<string, WordScore>(),
+    /** A record of this take (no audio), for downloading and tuning the judge. */
+    trace: new LiveTrace(),
   });
 
   useEffect(() => {
@@ -131,7 +134,23 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
       s.lastTokens = [];
       s.hints = [];
       s.finishing = false;
-      const session = await model.listen();
+      s.trace.start({
+        modelVersion: model.version,
+        context: model.defaultContext,
+        chunkMs: model.chunkMs(),
+        backend: model.backend,
+        ayahs: ayahs.map((a) => a.key),
+        promptWords,
+        preset: "general",
+        userAgent: typeof navigator === "undefined" ? null : navigator.userAgent,
+        startedAt: new Date().toISOString(),
+      });
+      const session = await model.listen({
+        onEvent: (event) => {
+          const { type, ...rest } = event;
+          s.trace.addEvent(type, rest);
+        },
+      });
       if (s.closed) {
         await session.cancel().catch(() => undefined);
         return;
@@ -154,6 +173,7 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
             if (s.closed) break;
             const decoded = chunk.decoded;
             s.lastTokens = decoded.tokens.map((t) => ({ id: t.id, confidence: t.confidence }));
+            s.trace.addChunk(chunk, (id) => s.vocab[id] ?? `#${id}`);
             const confirmed = s.lastTokens.slice(0, decoded.settled);
             s.heads.add(
               chunk.heads.get("log_probs"),
@@ -174,13 +194,26 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
                 s.frontier,
               );
               s.judgedFor = confirmed.length;
+              s.trace.addVerdict({
+                settled: confirmed.length,
+                heardMs: last ? last.lastMs : null,
+                method: s.judged.method,
+                blocked: s.judged.blocked,
+                revealedUntil: s.judged.revealedUntil,
+                rereading: s.judged.rereading,
+                wordsMeta: s.judged.wordsMeta,
+                faulty: s.judged.faulty,
+              });
               s.frontier = Math.max(s.frontier, s.judged.frontier);
             }
             const out = s.judged;
             // A word said wrongly: one soft warning sound, once, when it is first held back.
             const first = out.blocked[0];
             const heldKey = first ? `${first.ayahIndex}:${first.wordIndex}` : null;
-            if (heldKey && heldKey !== s.beepedFor) playBeep();
+            if (heldKey && heldKey !== s.beepedFor) {
+              playBeep();
+              s.trace.addEvent("beep", { word: heldKey });
+            }
             s.beepedFor = heldKey;
             setView({
               evidence: out.evidence,
@@ -211,6 +244,7 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
     const session = s.session;
     if (!session || s.finishing) return;
     s.finishing = true;
+    s.trace.addEvent("finishPressed");
     setPhase("finishing");
     try {
       let tokens = s.lastTokens;
@@ -292,6 +326,15 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
           <Button type="button" variant="outline" onClick={testSound}>
             تجربة صوت التنبيه
           </Button>
+          {phase === "listening" && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => downloadJson(`live-take-${Date.now()}.json`, state.current.trace)}
+            >
+              <Download /> تنزيل بيانات الجولة (JSON بلا صوت)
+            </Button>
+          )}
           {phase === "listening" && (
             <Button type="button" variant="outline" onClick={revealNext} disabled={!canReveal}>
               <Lightbulb /> كشف الكلمة التالية
