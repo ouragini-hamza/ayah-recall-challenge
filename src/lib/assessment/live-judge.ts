@@ -8,7 +8,13 @@
  */
 import type { Ayah } from "@/lib/quran/types";
 import type { AlignedAyahEvidence } from "./corrections";
-import { holdBack, unitDiffToEvidence, type UnitRun, type WordRef } from "./unit-diff";
+import {
+  holdBack,
+  unitDiffToEvidence,
+  type UnitRun,
+  type WordMeta,
+  type WordRef,
+} from "./unit-diff";
 import {
   applyWordReadout,
   readCalibration,
@@ -102,6 +108,9 @@ export interface LiveJudgement {
   frontier: number;
   /** `readout`: judged by the calibrated readout. `greedy`: the plain comparison (letters only). */
   method: "readout" | "greedy";
+  /** For the take record only: every word with what was heard for it, and the keys of the words judged wrong. */
+  wordsMeta: WordMeta[];
+  faulty: string[];
 }
 
 export function judgeLive(
@@ -125,6 +134,8 @@ export function judgeLive(
     rereading: base.rereading,
     frontier: base.frontier,
     method: "greedy",
+    wordsMeta: base.wordsMeta,
+    faulty: [],
   };
   if (!accumulated || heardMs === null) return plain;
   try {
@@ -150,6 +161,8 @@ export function judgeLive(
       rereading: base.rereading,
       frontier: base.frontier,
       method: "readout",
+      wordsMeta: base.wordsMeta,
+      faulty: [...faulty],
     };
   } catch (error) {
     console.error("[live-judge] readout failed, using the plain comparison", error);
