@@ -313,9 +313,13 @@ export function applyWordReadout(
     const result = scored[firstComplete >= 0 ? firstComplete : k]!;
     const flaggedBy = meta.status === "recited" && result.best && result.score >= options.tau;
     const heardNames = result.best ? heardForm(meta, result.best, name) : [];
-    // The readout looks for one wrong sound. A word said wrongly in full is still a wrong word.
+    // The readout looks for one wrong sound. A word said wrongly in full (its sounds heard as other sounds) is
+    // still a wrong word. A word with sounds merely not decoded is not: the readout judges it by the audio.
     const greedy =
-      !flaggedBy && meta.status === "recited" && meta.mismatch >= WRONG_WORD_SHARE && !meta.unsure
+      !flaggedBy &&
+      meta.status === "recited" &&
+      meta.substituted >= WRONG_WORD_SHARE &&
+      !meta.unsure
         ? base.evidence[meta.ayahIndex]?.issues.find(
             (issue) =>
               issue.category !== "omitted" &&

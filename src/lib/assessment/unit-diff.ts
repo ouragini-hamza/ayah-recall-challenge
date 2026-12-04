@@ -72,7 +72,10 @@ export const MIN_MATCH_RATIO = 0.5;
  * A breath or a remark gives one or two doubtful sounds; a different word gives its own run of clear ones.
  */
 export const MIN_WRONG_WORD_SOUNDS = 3;
-/** A word with this share of its sounds wrong (or missing) is a wrong word, whatever the calibrated readout says. */
+/**
+ * A word with this share of its sounds heard as other sounds is a wrong word, whatever the calibrated readout says.
+ * Sounds that were only not decoded are left to the readout: it sees the faint ones in the audio.
+ */
 export const WRONG_WORD_SHARE = 0.5;
 
 const isVowel = (name: string) => VOWELS.has(name);
@@ -225,6 +228,8 @@ export interface WordMeta {
   status: "recited" | "omitted" | "pending" | "prompt_recited" | "prompt_skipped" | "unknown";
   /** Share of the word's sounds that were said as other sounds or not said. */
   mismatch: number;
+  /** Share of the word's sounds that were heard as other sounds (not counting those not heard at all). */
+  substituted: number;
   /** A differing sound was heard with low confidence. */
   unsure: boolean;
 }
@@ -539,6 +544,7 @@ export function unitDiffToEvidence(
         ids: idsByWord.get(`${ayahIndex}:${refWord}`) ?? [],
         heardNames: f?.heard ?? [],
         mismatch: f ? (f.subs.length + f.deleted.length) / Math.max(1, f.total) : 0,
+        substituted: f ? f.subs.length / Math.max(1, f.total) : 0,
         unsure: !!f && (f.subs.some((x) => x.low) || f.extra.some((x) => x.low)),
         status: !f
           ? "unknown"
