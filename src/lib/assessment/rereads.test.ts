@@ -213,3 +213,33 @@ describe("the mark for a word read again moves with the learner", () => {
     expect(judged(said(0, 6)).rereading).toEqual([]);
   });
 });
+
+describe("a wrong word that is read again right", () => {
+  // Word 6 (ب ُ ش ِّ ر َ) said as a different word of the same length: three of its sounds are other sounds.
+  const wrong6 = [20, 33, 15, 32, 12, 31];
+  const issues = (r: ReturnType<typeof liveHeads>) =>
+    r.evidence[0]!.issues.map((i) => i.wordSpan.start);
+  const held = [{ ayahIndex: 0, wordIndex: 6 }];
+
+  it("is held back while the learner has not read it again", () => {
+    const r = liveHeads([...said(0, 5), ...wrong6]);
+    expect(r.blocked).toEqual(held);
+  });
+
+  it("is shown red, and no longer holds the learner back, once read again right", () => {
+    const r = liveHeads([...said(0, 5), ...wrong6, ...said(6, 6)]);
+    expect(issues(r)).toContain(6);
+    expect(r.blocked).toEqual([]);
+    expect(r.revealedUntil[0]).toBeGreaterThan(6);
+  });
+
+  it("is still held back when it is read again wrongly", () => {
+    const r = liveHeads([...said(0, 5), ...wrong6, ...wrong6]);
+    expect(r.blocked).toEqual(held);
+  });
+
+  it("is still held back while the second reading is only half said", () => {
+    const r = liveHeads([...said(0, 5), ...wrong6, ...said(6, 6).slice(0, 3)]);
+    expect(r.blocked).toEqual(held);
+  });
+});

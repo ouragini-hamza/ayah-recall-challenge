@@ -266,6 +266,11 @@ export function applyWordReadout(
   evidence: AlignedAyahEvidence[];
   mistakes: WordMistake[];
   scores: Map<string, WordScore>;
+  /**
+   * Words judged wrong whose latest complete reading, after the first, is right by the same readout. They stay
+   * wrong (the first reading decides); the live view lets the learner on instead of holding them back.
+   */
+  corrected: Set<string>;
 } | null {
   if (!heads) return null;
   // Everything the learner said is in the audio, including attempts they later re-read, so every
@@ -299,6 +304,7 @@ export function applyWordReadout(
   partKeys.forEach((key, k) => lastPart.set(key, k));
   const name = (id: number) => run.vocab[id] ?? `#${id}`;
   const scores = new Map<string, WordScore>();
+  const corrected = new Set<string>();
   const flagged = new Map<number, AlignedAyahEvidence["issues"]>();
   const mistakes: WordMistake[] = base.mistakes.filter((m) => m.kind === "missed");
   for (const meta of base.wordsMeta) {
@@ -328,6 +334,14 @@ export function applyWordReadout(
           )
         : undefined;
     if (!flaggedBy && !greedy) continue;
+    const again = scored[k]!;
+    if (
+      firstComplete >= 0 &&
+      k > firstComplete &&
+      parts[k]!.complete &&
+      !(again.best && again.score >= options.tau)
+    )
+      corrected.add(key);
     const list = flagged.get(meta.ayahIndex) ?? [];
     if (greedy) list.push({ ...greedy, reviewNeeded: false });
     else if (result.best)
@@ -355,5 +369,5 @@ export function applyWordReadout(
       ...(flagged.get(ayahIndex) ?? []),
     ].sort((a, b) => a.wordSpan.start - b.wordSpan.start),
   }));
-  return { evidence, mistakes, scores };
+  return { evidence, mistakes, scores, corrected };
 }
