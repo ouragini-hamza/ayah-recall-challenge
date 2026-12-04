@@ -50,6 +50,8 @@ export interface TraceVerdict {
   /** End of the last settled sound, in the take's own time. */
   heardMs: number | null;
   method: string;
+  /** How far the learner had got when this was judged (the `minEnd` the judge was given). */
+  frontier: number;
   blocked: { a: number; w: number }[];
   revealedUntil: number[];
   rereading: { a: number; w: number }[];
@@ -136,6 +138,7 @@ export class LiveTrace {
     settled: number;
     heardMs: number | null;
     method: string;
+    frontier: number;
     blocked: readonly { ayahIndex: number; wordIndex: number }[];
     revealedUntil: readonly number[];
     rereading: readonly { ayahIndex: number; wordIndex: number }[];
@@ -153,6 +156,7 @@ export class LiveTrace {
       settled: input.settled,
       heardMs: input.heardMs,
       method: input.method,
+      frontier: input.frontier,
       blocked: input.blocked.map(ref),
       revealedUntil: [...input.revealedUntil],
       rereading: input.rereading.map(ref),

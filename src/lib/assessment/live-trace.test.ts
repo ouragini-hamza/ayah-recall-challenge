@@ -62,6 +62,7 @@ describe("LiveTrace", () => {
       settled: 4,
       heardMs: 900,
       method: "readout",
+      frontier: 12,
       blocked: [{ ayahIndex: 0, wordIndex: 2 }],
       revealedUntil: [2],
       rereading: [],
@@ -75,6 +76,7 @@ describe("LiveTrace", () => {
           heardNames: ["b"],
           status: "recited",
           mismatch: 0.5,
+          substituted: 0,
           unsure: false,
         },
         {
@@ -86,6 +88,7 @@ describe("LiveTrace", () => {
           heardNames: [],
           status: "pending",
           mismatch: 0,
+          substituted: 0,
           unsure: false,
         },
       ],

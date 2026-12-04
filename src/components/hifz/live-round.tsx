@@ -142,6 +142,9 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
         ayahs: ayahs.map((a) => a.key),
         promptWords,
         preset: "general",
+        // What the judge was given, so a take can be judged again offline exactly as it was live.
+        vocab: s.vocab,
+        reference: s.reference,
         userAgent: typeof navigator === "undefined" ? null : navigator.userAgent,
         startedAt: new Date().toISOString(),
       });
@@ -198,6 +201,7 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
                 settled: confirmed.length,
                 heardMs: last ? last.lastMs : null,
                 method: s.judged.method,
+                frontier: s.frontier,
                 blocked: s.judged.blocked,
                 revealedUntil: s.judged.revealedUntil,
                 rereading: s.judged.rereading,
