@@ -54,6 +54,15 @@ type Op =
 export const RESTART_PENALTY = 1.5;
 
 /**
+ * In live alignment, prefer continuing at the current passage position when a restart is only marginally cheaper.
+ * This hysteresis avoids turning a slightly misread next word into a false re-read.
+ */
+export const LIVE_CONTINUE_MARGIN = 1.0;
+
+/** Be more reluctant to jump backwards exactly at the first word of a new ayah. */
+export const LIVE_AYAH_START_CONTINUE_MARGIN = 2.0;
+
+/**
  * Cost of a heard sound that belongs to no expected sound. A little above that of reading it as another sound in
  * its place, so a different word said where a word is expected is a wrong word, not a string of extra sounds
  * stuck to the word before it.
@@ -157,7 +166,16 @@ function align(
       let value = pre[i]!;
       if (i > 0 && wordStart[i] === true && suffixArg > i) {
         const viaJump = suffixMin + RESTART_PENALTY;
-        if (viaJump < value - EPS) {
+        // Closed/final alignment keeps its original cost-only behaviour. In the live view, add hysteresis:
+        // a jump must beat continuing by a meaningful margin, otherwise keep the learner at the current word.
+        // The larger margin applies only to the first expected word after an ayah boundary.
+        const isAyahStart = i < expected.length && expected[i]!.ayahIndex !== expected[i - 1]!.ayahIndex;
+        const continueMargin = openEnd
+          ? isAyahStart
+            ? LIVE_AYAH_START_CONTINUE_MARGIN
+            : LIVE_CONTINUE_MARGIN
+          : 0;
+        if (viaJump < value - continueMargin - EPS) {
           value = viaJump;
           jumpFrom[i * W + j] = suffixArg;
         }
