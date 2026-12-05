@@ -135,6 +135,23 @@ describe("a word is judged once, by its first complete reading", () => {
   });
 });
 
+describe("live continuation hysteresis", () => {
+  it("does not turn a short two-sound mistake in the next word into a backward re-read", () => {
+    // The first two sounds of word 3 are wrong. With the old 1.5 restart cost,
+    // restarting could be cheaper than paying for both substitutions.
+    const twoWrong = said(3, 3).map((id, k) => (k < 2 ? 3 : id));
+    const r = live([...said(0, 2), ...twoWrong]);
+    expect(r.attempts).toHaveLength(1);
+    expect(r.rereading).toEqual([]);
+  });
+
+  it("still recognises a genuine re-read containing four correct sounds", () => {
+    const r = live([...said(0, 5), ...said(3, 4)]);
+    expect(r.attempts.length).toBeGreaterThan(1);
+    expect(r.rereading.map((word) => word.wordIndex)).toEqual([4]);
+  });
+});
+
 describe("a re-read is recognised, not judged again", () => {
   it("names the word being read again, not the whole stretch", () => {
     const r = live([...said(0, 5), ...said(3, 4)]);
