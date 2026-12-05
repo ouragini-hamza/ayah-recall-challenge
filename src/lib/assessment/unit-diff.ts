@@ -427,6 +427,16 @@ export function unitDiffToEvidence(
     previous = unit;
   }
 
+  // A word is judged by its first complete attempt before anything else is decided about it: what is said after
+  // the learner went back (or on, past the end of the passage) must not change how the word was first read.
+  for (const f of findings.values()) {
+    if (!f.first) continue;
+    f.matched = f.first.matched;
+    f.subs = f.first.subs;
+    f.deleted = f.first.deleted;
+    f.extra = f.first.extra;
+    f.heard = f.first.heard;
+  }
   // Sounds heard after the last solidly recited word are noise, not later words: those words were not said.
   const orderedKeys: string[] = [];
   for (const u of expected) {
@@ -452,16 +462,6 @@ export function unitDiffToEvidence(
     f.first = null;
     f.deleted = new Array<string>(f.total).fill("");
   });
-  // A word is judged by its first complete attempt: read wrongly and then right stays wrong, read right and then
-  // wrongly (or matched to a similar passage elsewhere while re-reading) stays right.
-  for (const f of findings.values()) {
-    if (!f.first) continue;
-    f.matched = f.first.matched;
-    f.subs = f.first.subs;
-    f.deleted = f.first.deleted;
-    f.extra = f.first.extra;
-    f.heard = f.first.heard;
-  }
   // Live: how far the learner has really got, ignoring noise and earlier attempts that were re-read.
   let reachedEnd = 0;
   for (const [k, end] of lastUnitOf) if (!noise.has(k)) reachedEnd = Math.max(reachedEnd, end);
