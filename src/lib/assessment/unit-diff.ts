@@ -54,6 +54,15 @@ type Op =
 export const RESTART_PENALTY = 1.5;
 
 /**
+ * Live only. Where the learner has got to is the starting guess for what they say next. A reading that goes back
+ * to an earlier word is accepted over one that goes on only if going on costs more than going back by this much.
+ * Otherwise a word read with two or three mistakes is taken for a word read again.
+ */
+export const LIVE_CONTINUE_MARGIN = 1.0;
+/** The same, when the learner has got exactly to the first word of an ayah: what comes next is known for certain. */
+export const LIVE_AYAH_START_CONTINUE_MARGIN = 2.0;
+
+/**
  * Cost of a heard sound that belongs to no expected sound. A little above that of reading it as another sound in
  * its place, so a different word said where a word is expected is a wrong word, not a string of extra sounds
  * stuck to the word before it.
@@ -170,6 +179,58 @@ function align(
     }
     post = next;
   }
+  const traceFrom = (endK: number): Op[] => {
+    const ops: Op[] = [];
+    let i = endK;
+    let j = m;
+    let viaPost = true;
+    while (i > 0 || j > 0) {
+      const idx = i * W + j;
+      if (viaPost && j > 0 && jumpFrom[idx]! >= 0) {
+        const from = jumpFrom[idx]!;
+        ops.push({ type: "jump", from, to: i });
+        i = from;
+        viaPost = false;
+        continue;
+      }
+      const how = j === 0 ? 1 : i === 0 ? 2 : bp[idx]!;
+      if (how === 0) {
+        const p = pair(expectedNames[i - 1]!, heardNames[j - 1]!);
+        ops.push({ type: p === 0 ? "match" : "sub", e: i - 1, h: j - 1 });
+        i--;
+        j--;
+        viaPost = true;
+      } else if (how === 1) {
+        ops.push({ type: "del", e: i - 1 });
+        i--;
+        viaPost = false;
+      } else {
+        ops.push({ type: "ins", h: j - 1 });
+        j--;
+        viaPost = true;
+      }
+    }
+    return ops.reverse();
+  };
+  /** The learner read at least one whole earlier word, every sound right, after going back: a real re-read. */
+  const rereadsAWholeWord = (ops: readonly Op[]): boolean => {
+    let lastJump = -1;
+    ops.forEach((op, at) => {
+      if (op.type === "jump") lastJump = at;
+    });
+    if (lastJump < 0) return false;
+    const matched = new Set<number>();
+    for (const op of ops.slice(lastJump + 1)) if (op.type === "match") matched.add(op.e);
+    for (let first = 0; first < expected.length; first++) {
+      if (wordStart[first] !== true || !matched.has(first)) continue;
+      let last = first;
+      while (last + 1 < expected.length && wordStart[last + 1] !== true) last++;
+      let whole = true;
+      for (let e = first; e <= last && whole; e++) if (!matched.has(e)) whole = false;
+      if (whole) return true;
+    }
+    return false;
+  };
   let end = n;
   if (openEnd) {
     // Everything heard is explained by an expected prefix; the rest is simply not recited yet (no cost).
@@ -181,38 +242,22 @@ function align(
     const ties: number[] = [];
     for (let k = 0; k <= n; k++) if (post[k]! <= best + EPS) ties.push(k);
     end = ties.find((k) => k >= minEnd) ?? ties[0]!;
-  }
-  const ops: Op[] = [];
-  let i = end;
-  let j = m;
-  let viaPost = true;
-  while (i > 0 || j > 0) {
-    const idx = i * W + j;
-    if (viaPost && j > 0 && jumpFrom[idx]! >= 0) {
-      const from = jumpFrom[idx]!;
-      ops.push({ type: "jump", from, to: i });
-      i = from;
-      viaPost = false;
-      continue;
-    }
-    const how = j === 0 ? 1 : i === 0 ? 2 : bp[idx]!;
-    if (how === 0) {
-      const p = pair(expectedNames[i - 1]!, heardNames[j - 1]!);
-      ops.push({ type: p === 0 ? "match" : "sub", e: i - 1, h: j - 1 });
-      i--;
-      j--;
-      viaPost = true;
-    } else if (how === 1) {
-      ops.push({ type: "del", e: i - 1 });
-      i--;
-      viaPost = false;
-    } else {
-      ops.push({ type: "ins", h: j - 1 });
-      j--;
-      viaPost = true;
+    // The best reading goes back behind the learner's progress. Going on is the starting guess: keep it unless going
+    // back is clearly better, or the learner really read a whole earlier word again.
+    if (end < minEnd && minEnd > 0 && minEnd <= n) {
+      let ahead = Number.POSITIVE_INFINITY;
+      for (let k = minEnd; k <= n; k++) if (post[k]! < ahead) ahead = post[k]!;
+      const atAyahStart =
+        minEnd < expected.length && expected[minEnd]!.ayahIndex !== expected[minEnd - 1]!.ayahIndex;
+      const margin = atAyahStart ? LIVE_AYAH_START_CONTINUE_MARGIN : LIVE_CONTINUE_MARGIN;
+      if (ahead <= best + margin + EPS && !rereadsAWholeWord(traceFrom(end))) {
+        let k = minEnd;
+        while (post[k]! > ahead + EPS) k++;
+        end = k;
+      }
     }
   }
-  return { ops: ops.reverse(), end };
+  return { ops: traceFrom(end), end };
 }
 
 export interface WordMeta {
