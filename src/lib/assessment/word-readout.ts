@@ -83,13 +83,33 @@ export function readCalibration(
   const word = (data?.["word"] ?? null) as {
     presets?: Record<string, { tau?: number }>;
   } | null;
+  const validWeight = (value: unknown, fallback: number) =>
+    typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1
+      ? value
+      : fallback;
+  const candidateTau = word?.presets?.[preset]?.tau;
+  const tau =
+    typeof candidateTau === "number" && Number.isFinite(candidateTau) && candidateTau > 0
+      ? candidateTau
+      : DEFAULT_TAU[preset];
+  const candidateClip = fusionData?.clip;
+  const clip =
+    Array.isArray(candidateClip) &&
+    candidateClip.length === 2 &&
+    typeof candidateClip[0] === "number" &&
+    typeof candidateClip[1] === "number" &&
+    Number.isFinite(candidateClip[0]) &&
+    Number.isFinite(candidateClip[1]) &&
+    candidateClip[0] < candidateClip[1]
+      ? [candidateClip[0], candidateClip[1]] as const
+      : DEFAULT_FUSION.clip;
   return {
-    tau: word?.presets?.[preset]?.tau ?? DEFAULT_TAU[preset],
+    tau,
     fusion: {
-      consSub: fusionData?.a?.cons_sub ?? DEFAULT_FUSION.consSub,
-      consDel: fusionData?.a?.cons_del ?? DEFAULT_FUSION.consDel,
-      other: fusionData?.a?.default ?? DEFAULT_FUSION.other,
-      clip: fusionData?.clip ?? DEFAULT_FUSION.clip,
+      consSub: validWeight(fusionData?.a?.cons_sub, DEFAULT_FUSION.consSub),
+      consDel: validWeight(fusionData?.a?.cons_del, DEFAULT_FUSION.consDel),
+      other: validWeight(fusionData?.a?.default, DEFAULT_FUSION.other),
+      clip,
     },
   };
 }
