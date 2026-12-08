@@ -78,6 +78,19 @@ describe("readCalibration", () => {
     expect(c.tau).toBe(6.1);
     expect(c.fusion).toEqual({ consSub: 0.4, consDel: 0.6, other: 0.7, clip: [-20, 20] });
   });
+
+  it("rejects invalid calibration numbers and falls back to safe defaults", () => {
+    const data = {
+      fusion: {
+        a: { cons_sub: Number.NaN, cons_del: -4, default: 9 },
+        clip: [30, -30],
+      },
+      word: { presets: { general: { tau: Number.POSITIVE_INFINITY } } },
+    };
+    const c = readCalibration(data, "general");
+    expect(c.tau).toBe(DEFAULT_TAU.general);
+    expect(c.fusion).toEqual(DEFAULT_FUSION);
+  });
 });
 
 describe("scoreWords (synthetic audio)", () => {
