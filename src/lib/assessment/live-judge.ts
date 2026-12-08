@@ -24,7 +24,7 @@ import {
 } from "./word-readout";
 
 /** Live and final judging use the same threshold, so a word is not wrong in one and right in the other. */
-export const LIVE_PRESET: Preset = "general";
+export const LIVE_PRESET: Preset = "beginner";
 /** Frames kept past the last settled sound, as context for the last word. */
 const TAIL_FRAMES = 8;
 

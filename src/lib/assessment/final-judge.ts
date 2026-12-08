@@ -7,7 +7,7 @@ import { unitDiffToEvidence, type UnitRun } from "./unit-diff";
 import { applyWordReadout, readCalibration, type HeadSet, type Preset } from "./word-readout";
 
 /** "general" is the default preset; "beginner" is more sensitive but raises false alarms on words said correctly. */
-export const WORD_PRESET: Preset = "general";
+export const WORD_PRESET: Preset = "beginner";
 
 export type JudgeMethod = "readout" | "greedy";
 
