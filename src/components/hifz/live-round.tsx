@@ -228,6 +228,27 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
               heard: s.lastTokens.length,
               confirmed: confirmed.length,
             });
+
+            // Stop as soon as the final word of the selected passage is fully reached.
+            // This is based on the last target word, not silence or whatever the learner
+            // chooses to recite afterwards, so extra ayahs cannot extend the challenge.
+            const finalAyahIndex = ayahs.length - 1;
+            const finalWord = [...out.wordsMeta]
+              .reverse()
+              .find((word) => word.ayahIndex === finalAyahIndex);
+            const passageReached =
+              finalWord !== undefined &&
+              finalWord.status !== "pending" &&
+              finalWord.status !== "unknown";
+            if (passageReached && !s.finishing) {
+              s.trace.addEvent("autoFinish", {
+                reason: "selected_passage_completed",
+                ayah: ayahs[finalAyahIndex]?.key,
+                word: finalWord.text,
+              });
+              void finish();
+              break;
+            }
           }
           if (!s.closed && !s.finishing)
             setNote("توقّف الاستماع. اضغط «إنهاء الجولة» لعرض النتيجة.");
