@@ -47,11 +47,33 @@ export class HeadAccumulator {
   /** `takeFrames`: how many frames the take has so far according to the decoded layer, to cross-check. */
   add(log: HeadChunk | null, inter: HeadChunk | null, takeFrames: number | null): void {
     if (!this.ok) return;
+    // A model may emit a silent/empty update while the decoded take has not advanced.
+    // Ignore it only when both heads are absent (or both have zero frames) AND the frame
+    // counter confirms that no audio was added. A one-sided/misaligned update invalidates
+    // the accumulator so we safely fall back to the non-readout judge.
+    if (!log && !inter) {
+      if (takeFrames !== null && takeFrames === this.frames) return;
+      this.ok = false;
+      return;
+    }
     if (!log || !inter || log.frames !== inter.frames || log.classes !== inter.classes) {
       this.ok = false;
       return;
     }
-    if (this.classes !== 0 && this.classes !== log.classes) {
+    if (log.frames === 0 && inter.frames === 0) {
+      if (takeFrames !== null && takeFrames === this.frames) return;
+      this.ok = false;
+      return;
+    }
+    if (
+      log.frames < 0 || log.classes <= 0 ||
+      log.values.length !== log.frames * log.classes ||
+      inter.values.length !== inter.frames * inter.classes ||
+      !Number.isFinite(log.frameMs) || log.frameMs <= 0 ||
+      !Number.isFinite(inter.frameMs) || inter.frameMs !== log.frameMs ||
+      (this.classes !== 0 && this.classes !== log.classes) ||
+      (this.frames > 0 && this.frameLength !== log.frameMs)
+    ) {
       this.ok = false;
       return;
     }
