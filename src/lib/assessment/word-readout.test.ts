@@ -65,31 +65,35 @@ describe("editsOf", () => {
 });
 
 describe("readCalibration", () => {
-  it("falls back to the published thresholds and weights", () => {
-    expect(readCalibration(null, "general").tau).toBe(5.5368);
-    expect(readCalibration(undefined, "beginner").fusion.consSub).toBe(0.5);
-  });
-  it("prefers the model's own calibration", () => {
-    const data = {
-      fusion: { a: { cons_sub: 0.4, cons_del: 0.6, default: 0.7 }, clip: [-20, 20] },
-      word: { presets: { general: { tau: 6.1 } } },
-    };
-    const c = readCalibration(data, "general");
-    expect(c.tau).toBe(6.1);
-    expect(c.fusion).toEqual({ consSub: 0.4, consDel: 0.6, other: 0.7, clip: [-20, 20] });
+  const valid = {
+    fusion: { a: { cons_sub: 0.4, cons_del: 0.6, default: 0.7 }, clip: [-20, 20] },
+    word: { status: "validated", floor: 2.5, presets: { strict: { tau: 7.1 } } },
+  };
+
+  it("does not invent thresholds when the model calibration is absent", () => {
+    expect(readCalibration(null, "strict")).toBeNull();
+    expect(readCalibration(undefined, "strict")).toBeNull();
   });
 
-  it("rejects invalid calibration numbers and falls back to safe defaults", () => {
-    const data = {
-      fusion: {
-        a: { cons_sub: Number.NaN, cons_del: -4, default: 9 },
-        clip: [30, -30],
-      },
-      word: { presets: { general: { tau: Number.POSITIVE_INFINITY } } },
-    };
-    const c = readCalibration(data, "general");
-    expect(c.tau).toBe(DEFAULT_TAU.general);
-    expect(c.fusion).toEqual(DEFAULT_FUSION);
+  it("uses the model's validated threshold, floor and fusion weights", () => {
+    const c = readCalibration(valid, "strict");
+    expect(c).toEqual({
+      tau: 7.1,
+      floor: 2.5,
+      fusion: { consSub: 0.4, consDel: 0.6, other: 0.7, clip: [-20, 20] },
+    });
+  });
+
+  it("refuses unvalidated or malformed calibration instead of falling back", () => {
+    expect(readCalibration({ ...valid, word: { ...valid.word, status: "experimental" } }, "strict")).toBeNull();
+    expect(readCalibration({
+      ...valid,
+      fusion: { a: { cons_sub: Number.NaN, cons_del: -4, default: 9 }, clip: [30, -30] },
+    }, "strict")).toBeNull();
+    expect(readCalibration({
+      ...valid,
+      word: { ...valid.word, presets: { strict: { tau: Number.POSITIVE_INFINITY } } },
+    }, "strict")).toBeNull();
   });
 });
 
@@ -294,31 +298,19 @@ describe("applyWordReadout (An-Nahl 16:59, real learner sounds as synthetic audi
       return judgeLive([ayah], run(heard), 0, withHeads ? acc : null, null, post.frames * 40);
     };
 
-    it("holds back a word whose letter the model heard wrongly", () => {
+    it("reveals progress without issuing an uncalibrated error verdict", () => {
       const r = live([...said(0, 2), ...slip]);
-      expect(r.method).toBe("readout");
-      expect(r.blocked).toEqual([{ ayahIndex: 0, wordIndex: 3 }]);
-      expect(r.revealedUntil[0]).toBe(3);
-    });
-
-    it("holds back nothing while every word so far is right", () => {
-      const r = live(said(0, 3));
-      expect(r.method).toBe("readout");
+      expect(r.method).toBe("unavailable");
       expect(r.blocked).toEqual([]);
+      expect(r.evidence[0]!.issues).toEqual([]);
       expect(r.revealedUntil[0]).toBe(4);
     });
 
-    it("shows the wrong word, red, once the next word is right", () => {
-      const r = live([...said(0, 2), ...slip, ...said(4, 4)]);
-      expect(r.blocked).toEqual([]);
-      expect(r.revealedUntil[0]).toBe(5);
-      expect(r.evidence[0]!.issues.map((i) => i.wordSpan.start)).toEqual([3]);
-    });
-
-    it("falls back to the plain letter comparison without the model's output", () => {
+    it("does not change the progress-only policy when heads are missing", () => {
       const r = live([...said(0, 2), ...slip], false);
-      expect(r.method).toBe("greedy");
-      expect(r.blocked).toEqual([{ ayahIndex: 0, wordIndex: 3 }]);
+      expect(r.method).toBe("unavailable");
+      expect(r.blocked).toEqual([]);
+      expect(r.evidence[0]!.issues).toEqual([]);
     });
 
     it("joins the heads of several chunks into the heads of the whole take", () => {
