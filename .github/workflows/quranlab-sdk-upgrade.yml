@@ -6,6 +6,7 @@ on:
       - fix/balanced-quranlab-judging
     paths:
       - package.json
+      - src/lib/assessment/**
       - .github/workflows/quranlab-sdk-upgrade.yml
 
 permissions:
