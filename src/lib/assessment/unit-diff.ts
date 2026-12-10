@@ -585,7 +585,6 @@ export function unitDiffToEvidence(
       // Live, without a calibrated Tajweed readout: expose phoneme substitutions/deletions only after
       // a complete word attempt. This can include short-vowel/length differences, so callers must keep
       // the result provisional; extra sounds are excluded here because breaths/noise can resemble insertions.
-      const letterMissing = f.deleted.some((d) => d !== "" && !isVowel(d));
       if (openEnd && f.subs.length === 0 && f.deleted.length === 0) return;
       const category: AlignedAyahEvidence["issues"][number]["category"] = letterSub
         ? "substituted"
