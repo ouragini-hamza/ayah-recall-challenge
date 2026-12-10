@@ -26,7 +26,14 @@ function chunk(index: number, frames: number, tokens: number, settled: number): 
     firstFrame: 0,
     backend: "cpu",
     speech: true,
-    heads: { get: () => ({ frames: 8, frameMs: 40 }) },
+    heads: {
+      names: ["log_probs", "attr_ghunna"],
+      get: (name: string) => ({
+        frames: 8,
+        frameMs: 40,
+        classes: name === "log_probs" ? 37 : 4,
+      }),
+    },
     decoded: {
       text: "",
       tokens: Array.from({ length: tokens }, (_, i) => token(`t${i}`, i * 40)),
@@ -46,6 +53,7 @@ describe("LiveTrace", () => {
     trace.addChunk(chunk(1, 16, 5, 3), (id) => `s${id}`);
     const out = trace.toJSON();
     expect(out.chunks[0]!.frames).toHaveLength(8);
+    expect(out.chunks[0]!.heads.map((head) => head.name)).toEqual(["log_probs", "attr_ghunna"]);
     expect(out.chunks[1]!.framesFrom).toBe(8);
     expect(out.chunks[1]!.frames).toHaveLength(8);
     expect(out.chunks[1]!.frames[0]).toEqual(["s9", -0.123, 2.877, "s0"]);
@@ -61,9 +69,9 @@ describe("LiveTrace", () => {
     trace.addVerdict({
       settled: 4,
       heardMs: 900,
-      method: "readout",
+      method: "unavailable",
       frontier: 12,
-      blocked: [{ ayahIndex: 0, wordIndex: 2 }],
+      blocked: [],
       revealedUntil: [2],
       rereading: [],
       wordsMeta: [
@@ -92,12 +100,12 @@ describe("LiveTrace", () => {
           unsure: false,
         },
       ],
-      faulty: ["0:2"],
+      faulty: [],
     });
     const out = trace.toJSON();
     expect(out.events[0]).toMatchObject({ type: "speechStarted", data: { atMs: 1200 } });
     expect(out.verdicts[0]!.words).toHaveLength(1);
-    expect(out.verdicts[0]!.words[0]).toMatchObject({ wrong: true, heard: ["b"] });
+    expect(out.verdicts[0]!.words[0]).toMatchObject({ wrong: false, heard: ["b"] });
     expect(JSON.parse(JSON.stringify(trace)).kind).toBe("live-take-trace");
     trace.start({});
     expect(trace.toJSON().events).toHaveLength(0);

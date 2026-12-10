@@ -163,8 +163,8 @@ describe("unitDiffToEvidence (live, open end)", () => {
   it("judges only what has been recited and does not call the rest omitted", () => {
     const r = live(heardIds);
     expect(r.reached).toEqual([15]);
-    // Only the wrong letter (word 0) is judged live; vowel lengths and short vowels are left to the final readout.
-    expect(r.evidence[0]?.issues.map((i) => i.wordSpan.start)).toEqual([0]);
+    // Complete words with clear phoneme differences are shown live, including short-vowel/length differences.
+    expect(r.evidence[0]?.issues.map((i) => i.wordSpan.start)).toEqual([0, 9, 13]);
     expect(r.evidence[0]?.issues.some((i) => i.category === "omitted")).toBe(false);
   });
 
@@ -293,6 +293,37 @@ describe("faulty word messages", () => {
     const tail = issueAt(report(run()), 17)!;
     expect(tail.category).toBe("omitted");
     expect(tail.detail!.heard).toBeNull();
+  });
+});
+
+describe("automatic passage completion", () => {
+  const said = (a: number, b: number) =>
+    units.filter((id, i) => id !== 1 && words[i]! >= a && words[i]! <= b);
+
+  it("recognises a complete attempt at the final word", () => {
+    const out = unitDiffToEvidence([ayah], run(said(0, 18)), 0, { openEnd: true });
+    const last = out.wordsMeta.filter((word) => word.ayahIndex === 0).at(-1)!;
+    expect(out.attempts.flat().find((part) => part.refWord === last.refWord)?.complete).toBe(true);
+  });
+
+  it("does not treat a partial final word as completion", () => {
+    const heard = [...said(0, 17), ...said(18, 18).slice(0, 2)];
+    const out = unitDiffToEvidence([ayah], run(heard), 0, { openEnd: true });
+    const last = out.wordsMeta.filter((word) => word.ayahIndex === 0).at(-1)!;
+    expect(out.attempts.flat().find((part) => part.refWord === last.refWord)?.complete).not.toBe(
+      true,
+    );
+  });
+
+  it("does not treat a final word with an omitted internal sound as complete", () => {
+    const finalWord = said(18, 18);
+    const heard = [...said(0, 17), ...finalWord.slice(1)];
+    const out = unitDiffToEvidence([ayah], run(heard), 0, { openEnd: true });
+    const last = out.wordsMeta.filter((word) => word.ayahIndex === 0).at(-1)!;
+    const part = out.attempts.flat().find((attempt) => attempt.refWord === last.refWord);
+    expect(part?.ids).toHaveLength(finalWord.length);
+    expect(part?.heardUnits).toBe(finalWord.length - 1);
+    expect(part?.complete).toBe(false);
   });
 });
 

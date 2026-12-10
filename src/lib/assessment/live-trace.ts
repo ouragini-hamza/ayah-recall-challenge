@@ -24,7 +24,9 @@ export interface TraceChunk {
   startMs: number;
   endMs: number;
   speech: boolean;
-  /** Frames of the chunk's own heads, and their length. */
+  /** Every official head emitted in this chunk (metadata only, no large probability arrays). */
+  heads: { name: string; frameMs: number; frames: number; classes: number }[];
+  /** Backward-compatible summary of the primary log-probability head. */
   headFrames: number | null;
   frameMs: number | null;
   /** Leading tokens that will not change (whole take). */
@@ -103,12 +105,19 @@ export class LiveTrace {
     const tokensFrom = Math.min(this.prevSettled, decoded.tokens.length);
     this.prevSettled = decoded.settled;
     const head = chunk.heads.get("log_probs");
+    const heads = chunk.heads.names.flatMap((name) => {
+      const value = chunk.heads.get(name);
+      return value
+        ? [{ name, frameMs: value.frameMs, frames: value.frames, classes: value.classes }]
+        : [];
+    });
     this.chunks.push({
       index: chunk.index,
       wallMs: this.wall(),
       startMs: chunk.startMs,
       endMs: chunk.endMs,
       speech: chunk.speech,
+      heads,
       headFrames: head ? head.frames : null,
       frameMs: head ? head.frameMs : null,
       settled: decoded.settled,

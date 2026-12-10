@@ -8,10 +8,13 @@ import { mapAlignedCorrections, type AlignedAyahEvidence } from "@/lib/assessmen
 import { headSetFrom, judgeFinal } from "@/lib/assessment/final-judge";
 import { applyHints, nextHintWord, type HintedWord } from "@/lib/assessment/hints";
 import { quranLab } from "@/lib/assessment/quranlab";
-import { HeadAccumulator, judgeLive, type LiveJudgement } from "@/lib/assessment/live-judge";
+import type { RawObservation } from "@/lib/assessment/quranlab-inference";
+import type { TajweedReferenceSnapshot } from "@/lib/assessment/tajweed-reference";
+import { judgeLive, type LiveJudgement } from "@/lib/assessment/live-judge";
 import { downloadJson, LiveTrace } from "@/lib/assessment/live-trace";
+import { loadTajweedReference } from "@/lib/assessment/tajweed-reference";
+import { hasCompletedFinalWord } from "@/lib/assessment/passage-completion";
 import type { ExpectedAyahUnits, UnitRun, WordRef } from "@/lib/assessment/unit-diff";
-import type { WordScore } from "@/lib/assessment/word-readout";
 import { beepState, playBeep, primeBeep } from "@/lib/audio/beep";
 import type { Ayah } from "@/lib/quran/types";
 import { LivePassage } from "./live-passage";
@@ -51,6 +54,7 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [view, setView] = useState<LiveView | null>(null);
+  const [heardText, setHeardText] = useState("");
   const [hints, setHints] = useState<HintedWord[]>([]);
   const [sound, setSound] = useState<string | null>(null);
   const state = useRef({
@@ -58,22 +62,19 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
     model: null as TajweedModel | null,
     vocab: [] as (string | null)[],
     reference: [] as ExpectedAyahUnits[],
+    referenceDetails: null as TajweedReferenceSnapshot[] | null,
+    referenceDetailsError: null as string | null,
+    referenceNames: [] as string[],
     lastTokens: [] as Heard[],
+    lastTranscript: "",
     startedAt: 0,
     closed: false,
     finishing: false,
     hints: [] as HintedWord[],
-    /** The first held-back word the warning sound was played for. */
-    beepedFor: null as string | null,
-    /** The model's raw output of every chunk of this take, joined, for the calibrated readout. */
-    heads: new HeadAccumulator(),
-    calibration: null as Readonly<Record<string, unknown>> | null,
     judged: null as LiveJudgement | null,
     judgedFor: -1,
     /** How far the learner has got, so reading an earlier passage again does not drag them back. */
     frontier: 0,
-    /** Scores of words said long ago: kept so each update scores only the last words, not the whole take. */
-    scores: new Map<string, WordScore>(),
     /** A record of this take (no audio), for downloading and tuning the judge. */
     trace: new LiveTrace(),
   });
@@ -103,15 +104,13 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
     setError(null);
     setNote(null);
     setView(null);
+    setHeardText("");
     setHints([]);
     setPhase("starting");
     primeBeep();
-    s.beepedFor = null;
-    s.heads.reset();
     s.judged = null;
     s.judgedFor = -1;
     s.frontier = 0;
-    s.scores.clear();
     try {
       const model = await quranLab.load();
       await quranLab.disableSharing();
@@ -127,11 +126,15 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
           wordCount: u.wordCount,
         });
       }
+      const tajweedReference = await loadTajweedReference(model, ayahs);
       s.model = model;
-      s.calibration = model.calibration ? model.calibration.context(model.defaultContext) : null;
       s.reference = reference;
+      s.referenceDetails = tajweedReference.records;
+      s.referenceDetailsError = tajweedReference.error;
+      s.referenceNames = tajweedReference.names;
       s.vocab = Array.from({ length: model.tokens.count }, (_, id) => model.tokens.name(id));
       s.lastTokens = [];
+      s.lastTranscript = "";
       s.hints = [];
       s.finishing = false;
       s.trace.start({
@@ -141,14 +144,18 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
         backend: model.backend,
         ayahs: ayahs.map((a) => a.key),
         promptWords,
-        preset: "general",
+        preset: "strict",
         // What the judge was given, so a take can be judged again offline exactly as it was live.
         vocab: s.vocab,
         reference: s.reference,
+        tajweedReference: tajweedReference.records,
+        tajweedReferenceNames: tajweedReference.names,
+        tajweedReferenceError: tajweedReference.error,
         userAgent: typeof navigator === "undefined" ? null : navigator.userAgent,
         startedAt: new Date().toISOString(),
       });
       const session = await model.listen({
+        heads: "all",
         onEvent: (event) => {
           const { type, ...rest } = event;
           s.trace.addEvent(type, rest);
@@ -165,7 +172,7 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
         revealedUntil: ayahs.map(() => 0),
         blocked: [],
         rereading: [],
-        method: "greedy",
+        method: "provisional",
         heard: 0,
         confirmed: 0,
       });
@@ -176,26 +183,14 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
             if (s.closed) break;
             const decoded = chunk.decoded;
             s.lastTokens = decoded.tokens.map((t) => ({ id: t.id, confidence: t.confidence }));
+            s.lastTranscript = decoded.text;
+            setHeardText(decoded.text);
             s.trace.addChunk(chunk, (id) => s.vocab[id] ?? `#${id}`);
             const confirmed = s.lastTokens.slice(0, decoded.settled);
-            s.heads.add(
-              chunk.heads.get("log_probs"),
-              chunk.heads.get("inter1_log_probs"),
-              decoded.frames.length,
-            );
-            // Judged again only when more sounds are confirmed: the readout is the costly part.
+            // Recompute progress only when the model settles additional sounds.
             if (!s.judged || s.judgedFor !== confirmed.length) {
               const last = decoded.settled > 0 ? decoded.tokens[decoded.settled - 1] : undefined;
-              s.judged = judgeLive(
-                ayahs,
-                runFor(confirmed),
-                promptWords,
-                s.heads,
-                s.calibration,
-                last ? last.lastMs : null,
-                s.scores,
-                s.frontier,
-              );
+              s.judged = judgeLive(ayahs, runFor(confirmed), promptWords, s.frontier);
               s.judgedFor = confirmed.length;
               s.trace.addVerdict({
                 settled: confirmed.length,
@@ -211,14 +206,6 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
               s.frontier = Math.max(s.frontier, s.judged.frontier);
             }
             const out = s.judged;
-            // A word said wrongly: one soft warning sound, once, when it is first held back.
-            const first = out.blocked[0];
-            const heldKey = first ? `${first.ayahIndex}:${first.wordIndex}` : null;
-            if (heldKey && heldKey !== s.beepedFor) {
-              playBeep();
-              s.trace.addEvent("beep", { word: heldKey });
-            }
-            s.beepedFor = heldKey;
             setView({
               evidence: out.evidence,
               revealedUntil: out.revealedUntil,
@@ -228,6 +215,27 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
               heard: s.lastTokens.length,
               confirmed: confirmed.length,
             });
+
+            // Stop only after a complete attempt at the final target word.
+            // Merely touching/partially decoding that word is not enough.
+            const finalAyahIndex = ayahs.length - 1;
+            const finalWordCompleted = hasCompletedFinalWord(
+              finalAyahIndex,
+              out.wordsMeta,
+              out.attempts,
+            );
+            const finalWord = [...out.wordsMeta]
+              .reverse()
+              .find((word) => word.ayahIndex === finalAyahIndex);
+            if (finalWordCompleted && finalWord && !s.finishing) {
+              s.trace.addEvent("autoFinish", {
+                reason: "selected_passage_completed",
+                ayah: ayahs[finalAyahIndex]?.key,
+                word: finalWord.text,
+              });
+              void finish();
+              break;
+            }
           }
           if (!s.closed && !s.finishing)
             setNote("توقّف الاستماع. اضغط «إنهاء الجولة» لعرض النتيجة.");
@@ -253,11 +261,100 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
     try {
       let tokens = s.lastTokens;
       let headSet: ReturnType<typeof headSetFrom> = null;
+      let observation: RawObservation | undefined;
       try {
         const heads = await session.finish();
         const decoded = heads.decoded();
-        if (decoded) tokens = decoded.tokens.map((t) => ({ id: t.id, confidence: t.confidence }));
+        if (decoded) {
+          tokens = decoded.tokens.map((t) => ({ id: t.id, confidence: t.confidence }));
+          s.lastTranscript = decoded.text;
+          setHeardText(decoded.text);
+          const round = (value: number) => Math.round(value * 1000) / 1000;
+          const fullHeads: RawObservation["capture"]["heads"] = {};
+          for (const name of heads.names) {
+            const head = heads.get(name);
+            if (head && name !== "id_log_probs") {
+              fullHeads[name] = {
+                frameMs: head.frameMs,
+                frames: head.frames,
+                classes: head.classes,
+                values: Array.from(head.values, round),
+              };
+            }
+          }
+          const calibration = s.model?.calibration
+            ? {
+                context: s.model.defaultContext,
+                data: s.model.calibration.context(s.model.defaultContext),
+              }
+            : null;
+          observation = {
+            text: decoded.text,
+            tokens: decoded.tokens.map((token) => ({ ...token })),
+            settled: decoded.settled,
+            isFinal: decoded.isFinal,
+            heads: heads.names.flatMap((name) => {
+              const head = heads.get(name);
+              return head
+                ? [
+                    {
+                      name,
+                      frameMs: head.frameMs,
+                      frames: head.frames,
+                      classes: head.classes,
+                      sample: Array.from(head.values.slice(0, 8)),
+                    },
+                  ]
+                : [];
+            }),
+            modelVersion: s.model?.version ?? "unknown",
+            referenceAvailable: s.model?.reference !== null && s.model?.reference !== undefined,
+            capture: {
+              vocab: s.vocab,
+              blankId: s.model!.tokens.blank,
+              wordBarId: s.model!.tokens.wordBar,
+              words: decoded.words.map((word) => ({
+                index: word.index,
+                text: word.text,
+                tokenIds: word.tokens.map((token) => token.id),
+                confidence: word.confidence,
+              })),
+              frames: decoded.frames.map((frame) => [
+                frame.top1,
+                round(frame.top1LogProb),
+                round(frame.margin),
+              ]),
+              reference: s.reference,
+              referenceError: null,
+              referenceDetails: s.referenceDetails,
+              referenceDetailsError: s.referenceDetailsError,
+              referenceNames: s.referenceNames,
+              heads: fullHeads,
+            },
+            calibration,
+          };
+        }
         headSet = headSetFrom((name) => heads.get(name));
+        s.trace.addEvent("finalHeads", {
+          names: heads.names,
+          heads: heads.names.flatMap((name) => {
+            const head = heads.get(name);
+            return head
+              ? [{ name, frameMs: head.frameMs, frames: head.frames, classes: head.classes }]
+              : [];
+          }),
+        });
+        // The SDK can count the selected range without trying to rediscover it.
+        // Its report API accepts one surah at a time; do not guess across surah boundaries.
+        const firstAyah = ayahs[0];
+        const lastAyah = ayahs[ayahs.length - 1];
+        if (
+          firstAyah &&
+          lastAyah &&
+          ayahs.every((ayah) => ayah.surahNumber === firstAyah.surahNumber)
+        ) {
+          session.reportRecited(firstAyah.surahNumber, firstAyah.ayahNumber, lastAyah.ayahNumber);
+        }
       } catch (e) {
         console.error("[live] finish failed, using what was heard", e);
       }
@@ -273,10 +370,11 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
         {
           status: "completed",
           providerId: "tajweedformer-v4",
-          transcript: "",
+          transcript: s.lastTranscript,
           mistakes,
           corrections: mapAlignedCorrections(ayahs, evidence),
           method,
+          ...(observation ? { observation } : {}),
         },
         Date.now() - s.startedAt,
       );
@@ -313,7 +411,7 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground" role="status">
           {phase === "idle" &&
-            "اضغط «ابدأ الاستماع» ثم اقرأ بعد المقطع الظاهر. تظهر كل كلمة بعد أن تنطقها."}
+            "اضغط «ابدأ الاستماع» ثم اقرأ بعد المقطع الظاهر. تظهر الكلمات لتوضيح تقدّم القراءة."}
           {phase === "starting" && "جارٍ تجهيز الموديل… في أول مرة يتم تنزيله."}
           {phase === "listening" && (
             <span className="inline-flex items-center gap-2 text-foreground">
@@ -358,6 +456,16 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
       </div>
       {view && (
         <>
+          {heardText && (
+            <div className="rounded-xl border border-border bg-muted/40 p-3">
+              <p className="mb-2 text-xs font-semibold text-muted-foreground">
+                ما سمعه النموذج حتى الآن
+              </p>
+              <p lang="ar" dir="rtl" className="font-arabic text-lg leading-loose text-foreground">
+                {heardText}
+              </p>
+            </div>
+          )}
           <LivePassage
             ayahs={ayahs}
             revealedUntil={view.revealedUntil}
@@ -367,17 +475,14 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
             hinted={hints}
           />
           <p className="text-xs text-muted-foreground">
-            سُمع {view.heard} صوتًا، تأكّد منها {view.confirmed}. تظهر الكلمة الصحيحة بعد التأكد من
-            نطقها. الكلمة التي تنطقها خطأ لا تظهر: يبقى مكانها فارغًا بخط أحمر مع تنبيه صوتي، ولا
-            تستطيع المواصلة إلا بقراءة الكلمة التي بعدها صحيحة، فتظهر عندها حمراء. مرّر المؤشر على
-            الكلمة الحمراء لرؤية الصواب وما سُمع منك. الكلمات التي كشفتَها بالمساعدة عليها خط ذهبي
-            متقطع. الكلمات التي تعيد قراءتها من الخلف تظهر بلون بني فاتح ولا يعاد الحكم عليها.
+            سُمع {view.heard} صوتًا، تأكّد منها {view.confirmed}. تظهر الكلمات الحمراء أثناء القراءة
+            عند اكتشاف اختلاف واضح وعالي الثقة في حرف أو صوت، بعد اكتمال محاولة الكلمة. هذه علامات
+            مباشرة مؤقتة قابلة لإعادة المحاذاة، وليست حكمًا نهائيًا معتمدًا؛ ولا تُظهر أخطاء المدّ
+            أو أحكام التجويد قبل توافر معايرة موثّقة. الكلمات التي كشفتَها بالمساعدة عليها خط ذهبي
+            متقطع، والكلمات التي تعيد قراءتها من الخلف تظهر بلون بني فاتح.
           </p>
           <p className="text-xs text-muted-foreground">
-            طريقة الحكم الآن:{" "}
-            {view.method === "readout"
-              ? "مقياس Quran Lab المعايَر (الأدق)"
-              : "مقارنة مبسّطة للحروف فقط (احتياطية)"}
+            عرض الجولة: تصحيح صوتي مباشر مبدئي؛ العلامات الحمراء تحتاج إلى مراجعة بعد انتهاء الجولة.
           </p>
         </>
       )}

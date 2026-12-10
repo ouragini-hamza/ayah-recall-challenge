@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Ayah } from "@/lib/quran/types";
 import type { Posteriors } from "./ctc";
-import { HeadAccumulator, judgeLive } from "./live-judge";
+import { judgeLive } from "./live-judge";
 import { unitDiffToEvidence, type UnitRun } from "./unit-diff";
 import { applyWordReadout, DEFAULT_TAU } from "./word-readout";
 
@@ -103,17 +103,10 @@ const slip = (a: number) => said(a, a).map((id, k) => (k === 0 ? 3 : id)); // fi
 const otherWord = [3, 33, 4];
 
 const closed = (heard: number[]) => unitDiffToEvidence([ayah], run(heard), 0);
-const live = (heard: number[], minEnd = 0) =>
-  unitDiffToEvidence([ayah], run(heard), 0, { openEnd: true, minEnd });
+const live = (heard: number[], minEnd = 0) => judgeLive([ayah], run(heard), 0, minEnd);
 const issueWords = (r: ReturnType<typeof closed>) =>
   r.evidence[0]!.issues.filter((i) => i.category !== "omitted").map((i) => i.wordSpan.start);
-const liveHeads = (heard: number[]) => {
-  const post = audio(heard, vocab.length);
-  const part = { frames: post.frames, classes: post.classes, frameMs: 40, values: post.values };
-  const acc = new HeadAccumulator();
-  acc.add(part, part, post.frames);
-  return judgeLive([ayah], run(heard), 0, acc, null, post.frames * 40);
-};
+const liveHeads = (heard: number[]) => judgeLive([ayah], run(heard), 0);
 
 describe("a word is judged once, by its first complete reading", () => {
   it("keeps a word right when it is read again and the second reading is wrong", () => {
@@ -149,21 +142,26 @@ describe("a re-read is recognised, not judged again", () => {
     const before = live(said(0, 7));
     const after = live([...said(0, 7), ...said(3, 4)], before.frontier);
     expect(after.frontier).toBeGreaterThanOrEqual(before.frontier);
-    expect(after.reached[0]).toBe(before.reached[0]);
+    expect(after.revealedUntil[0]).toBe(before.revealedUntil[0]);
   });
 });
 
 describe("a different word in the place of the right one", () => {
-  it("is a wrong word, not noise: it is held back live", () => {
+  it("shows a provisional live mark for a clearly different word", () => {
     const r = live([...said(0, 2), ...otherWord]);
-    expect(r.blocked).toEqual([{ ayahIndex: 0, wordIndex: 3 }]);
-    expect(r.revealedUntil[0]).toBe(3);
+    expect(r.method).toBe("provisional");
+    expect(r.blocked).toEqual([]);
+    expect(r.evidence[0]!.issues.map((issue) => issue.wordSpan.start)).toContain(3);
+    expect(r.evidence[0]!.issues.find((issue) => issue.wordSpan.start === 3)?.reviewNeeded).toBe(
+      true,
+    );
   });
 
-  it("is also held back when judged with the calibrated readout", () => {
+  it("keeps provisional live marks when the full-head path is used", () => {
     const r = liveHeads([...said(0, 2), ...otherWord]);
-    expect(r.method).toBe("readout");
-    expect(r.blocked).toEqual([{ ayahIndex: 0, wordIndex: 3 }]);
+    expect(r.method).toBe("provisional");
+    expect(r.blocked).toEqual([]);
+    expect(r.evidence[0]!.issues.map((issue) => issue.wordSpan.start)).toContain(3);
   });
 
   it("is flagged in the final judgement even where the readout alone would not", () => {
@@ -183,18 +181,12 @@ describe("a different word in the place of the right one", () => {
   it("still ignores one or two stray sounds after the last word", () => {
     const r = live([...said(0, 4), 20, 36]);
     expect(r.blocked).toEqual([]);
-    expect(r.reached[0]).toBe(5);
+    expect(r.revealedUntil[0]).toBe(5);
   });
 });
 
 describe("the mark for a word read again moves with the learner", () => {
-  const judged = (heard: number[]) => {
-    const post = audio(heard, vocab.length);
-    const part = { frames: post.frames, classes: post.classes, frameMs: 40, values: post.values };
-    const acc = new HeadAccumulator();
-    acc.add(part, part, post.frames);
-    return judgeLive([ayah], run(heard), 0, acc, null, post.frames * 40);
-  };
+  const judged = (heard: number[]) => judgeLive([ayah], run(heard), 0);
 
   it("marks only the word being read now, not the whole stretch", () => {
     expect(judged([...said(0, 7), ...said(3, 4)]).rereading.map((w) => w.wordIndex)).toEqual([4]);
@@ -221,25 +213,32 @@ describe("a wrong word that is read again right", () => {
     r.evidence[0]!.issues.map((i) => i.wordSpan.start);
   const held = [{ ayahIndex: 0, wordIndex: 6 }];
 
-  it("is held back while the learner has not read it again", () => {
+  it("shows a provisional mark after a complete wrong-word attempt", () => {
     const r = liveHeads([...said(0, 5), ...wrong6]);
-    expect(r.blocked).toEqual(held);
+    expect(r.method).toBe("provisional");
+    expect(r.blocked).toEqual([]);
+    expect(issues(r)).toContain(6);
+    expect(r.evidence[0]!.issues.find((issue) => issue.wordSpan.start === 6)?.reviewNeeded).toBe(
+      true,
+    );
   });
 
-  it("is shown red, and no longer holds the learner back, once read again right", () => {
+  it("keeps the first complete wrong attempt marked after a correct reread", () => {
     const r = liveHeads([...said(0, 5), ...wrong6, ...said(6, 6)]);
     expect(issues(r)).toContain(6);
     expect(r.blocked).toEqual([]);
     expect(r.revealedUntil[0]).toBeGreaterThan(6);
   });
 
-  it("is still held back when it is read again wrongly", () => {
+  it("keeps the provisional mark without blocking a repeated wrong reading", () => {
     const r = liveHeads([...said(0, 5), ...wrong6, ...wrong6]);
-    expect(r.blocked).toEqual(held);
+    expect(r.blocked).toEqual([]);
+    expect(issues(r)).toContain(6);
   });
 
-  it("is still held back while the second reading is only half said", () => {
+  it("keeps the provisional mark during a partial reread", () => {
     const r = liveHeads([...said(0, 5), ...wrong6, ...said(6, 6).slice(0, 3)]);
-    expect(r.blocked).toEqual(held);
+    expect(r.blocked).toEqual([]);
+    expect(issues(r)).toContain(6);
   });
 });

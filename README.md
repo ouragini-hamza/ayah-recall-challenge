@@ -6,6 +6,7 @@ PRODUCT GOAL
 A learner selects a Quran memorization range, chooses how many rounds/tests to take and how many ayahs to recite per round. The app randomly selects a starting ayah inside that range, shows only a short opening prompt from that ayah (not the full continuation), and asks the learner to recite from memory for the configured number of ayahs. Repeat for the configured number of rounds. Show a clear results report at the end.
 
 CORE USER FLOW
+
 1. Dashboard / setup screen:
    - Select range by Juz start/end (e.g. Juz 1 through Juz 2), with an alternative Surah + ayah range selector.
    - Configure number of tests/rounds (default 5; sensible range 1–20).
@@ -31,6 +32,7 @@ CORE USER FLOW
    - Provide a clear history screen and ability to delete an individual session / clear history.
 
 QURAN DATA
+
 - Use a reliable Quran text source/API and include a robust loading/error state. Prefer a public Quran API with Arabic Uthmani text and verse metadata. Do not hardcode fabricated Quran verses. Keep Quran data access isolated in a service module.
 - Model ayahs with surah number/name, ayah number, juz number, Arabic text, and a stable key.
 - Support Juz range selection accurately. If exact Juz metadata is unavailable from the chosen API, disclose the limitation and offer Surah/ayah range selection rather than pretending Juz boundaries are accurate.
@@ -39,6 +41,7 @@ QURAN DATA
 - Add source attribution for Quran text in an unobtrusive About/Data Sources section.
 
 DESIGN
+
 - Premium, calm Islamic learning aesthetic: deep emerald/forest green, warm ivory, subtle gold accents, elegant Arabic typography, generous spacing, restrained geometric motifs. Avoid clutter and avoid making it look like a generic admin dashboard.
 - Mobile-first and fully responsive, accessible controls, high contrast, keyboard support.
 - Use Arabic RTL for Quran text and support English UI initially; organize strings so Arabic/French UI can be added later.
@@ -47,6 +50,7 @@ DESIGN
 - Include onboarding/help text explaining how the examination works and the current limitation that live Quran-aware AI correction requires a connected speech assessment provider.
 
 TECHNICAL
+
 - Use the default Lovable stack (React + TypeScript + Tailwind + shadcn/ui). Keep components modular and strongly typed.
 - No paid API keys or external secrets should be assumed. Do not request credentials.
 - Implement functional setup, range validation, random selection, recording capture/playback, manual self-assessment, results, and local history. Handle browser microphone denial and unsupported browsers gracefully.
@@ -74,22 +78,31 @@ npm i
 npm run dev
 ```
 
-
 ## Quran Lab — TajweedFormer V4
 
-The browser app uses the official `@quran-lab/tajweedformer` web SDK. Quran Lab confirms that the current 3.x SDK can receive the V4 model until 15 January 2027, when SDK 3.x stops receiving V4. The app displays the exact model version returned at runtime; do not infer the model version from the npm SDK version.
+The app uses Quran Lab's official `@quran-lab/tajweedformer` SDK as its only speech-recognition model. The browser runs the model locally inside Quran Lab's hosted frame. Audio is never uploaded by this app; SDK 4 sends anonymous usage counts and durations.
+
+### What is currently integrated
+
+- Streaming recognition with `heads: "all"`, using the official model output.
+- Expected phonetic units for every selected ayah via `model.reference.units()`.
+- Runtime feature detection for the SDK 4.1 reference word table: per-unit gemination, qalqalah, ghunna, tafkheem, madd expectations and legal waqf/wasl forms. If the installed runtime does not expose it, the app reports that rather than fabricating data.
+- Provisional live correction: settled TajweedFormer phoneme outputs are compared with expected Quran reference units during recitation. High-confidence differences in complete word attempts (including consonant and vowel/length mismatches) appear red immediately and remain review-needed; low-confidence signals and isolated extra sounds are not flagged. Live marks never block recitation and are not presented as validated Tajweed rulings.
+- Automatic stop after a complete attempt at the final selected word. If the final word is entirely omitted, use the manual finish control.
+- Full-take decoding and head collection at `session.finish()`; selected range reporting is sent only for passages contained in one surah.
+- Experimental word candidates are marked Needs review. No automatic accuracy score or confirmed Tajweed ruling is issued until the exact official engine and its matching published vector tests are integrated.
+
+### SDK version
+
+The npm dependency is pinned to `4.1.0`. The Bun lockfile is regenerated from this exact package version by the branch's lock-refresh workflow; do not hand-edit package integrity hashes. SDK 4.1 adds the whole Quran Lab reference pack: call `model.reference.fetch()` before reading `words()`, `crossAyah()`, or `names()`. The pack is about 1 MB and is fetched once per install. Never infer the model version from the npm version: display the exact `model.version` returned at runtime.
 
 ### Configure the web key
 
 1. Sign in at [Quran Lab SDK](https://sdk.quranlab.ai/) with the Hugging Face account that has accepted the model licence.
-2. Create/copy a **web key** for this app and allow the exact HTTPS origin(s) where it runs. The current Lovable preview origin is `https://id-preview--47d80bc1-c194-45c7-a007-86787d0e2efc.lovable.app`; add the production origin too if one is configured.
-3. For local development, copy `.env.example` to `.env.local` and set `VITE_QURANLAB_KEY`. The `.local` file is git-ignored. In hosted builds, add the same variable in the hosting platform's environment/secrets settings. Never commit a real key.
-4. Open the app over HTTPS, choose a recorded round, and use **Prepare local model**. The first use downloads/opens the model on the learner's device; subsequent use can use the verified browser cache.
+2. Create a **web key** for this app and allow the exact HTTPS origin(s) where it runs. Add the local development origin and each hosted preview/production origin that you use.
+3. For local development, copy `.env.example` to `.env.local` and set `VITE_QURANLAB_KEY`. Do not commit a real key or use a desktop key in the browser. For hosted builds, configure the same origin-restricted web key in the hosting platform's environment settings.
+4. Open the app over HTTPS, choose a round, and prepare the local model. The first use downloads/opens the model on the learner's device; subsequent use can use the verified browser cache.
 
-The web key is public by design and restricted by exact origin. Do not use a desktop key in the browser. For this SDK 3.x integration, anonymous analytics and sharing are disabled in the app configuration.
+### Licence and safety
 
-### What the current assessment does
-
-The SDK returns phonetic tokens, timing, confidence and raw tajweed heads. It does **not** compare the learner's audio with the selected ayahs or issue mistake judgments. This app currently displays those observations for inspection and keeps self-assessment available; word-level omissions, substitutions, repetitions and tajweed verdicts require a separately validated reference-alignment/scoring layer. Never present raw model observations as confirmed mistakes or religious rulings.
-
-Automatic tajweed feedback can be wrong and does not replace a qualified teacher. Audio is processed locally; the app explicitly keeps SDK sharing disabled in its current SDK 3.x integration.
+Follow Quran Lab's model licence: do not paywall model-powered features, train another model on TajweedFormer outputs, or present automated feedback as an authoritative religious ruling. Treat uncertain results as review prompts and verify them with a qualified teacher.

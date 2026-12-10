@@ -1,18 +1,10 @@
 /**
- * Quran Lab's documented word readout, implemented from the calibration description:
- * for every word, try each single edit of its expected sounds (another consonant, another vowel,
- * a deleted sound, an inserted vowel); the word's score is the largest log-likelihood ratio, in nats,
- * by which an edited word explains the audio better than the expected word, fused over the model's
- * final and intermediate heads. A word is flagged when its score reaches the preset's threshold.
+ * Experimental word-level candidate analysis.
  *
- * Differences from the description, because the SDK ships data but no scorer:
- *  - the likelihoods are computed on a window of frames around the word (with two neighbouring sounds
- *    on each side as context) instead of the whole recitation, which makes the score a close
- *    approximation of the full-sequence ratio;
- *  - the scored path is the expected recitation of the words the learner actually recited
- *    (omitted words dropped), not a lattice of reading variants.
- * Both heads have the word bar merged into blank, so the check works whether or not the model
- * emits word bars.
+ * This is deliberately NOT called Quran Lab's calibrated feedback engine. It uses a local
+ * frame window and an observed-word path, whereas Quran Lab's published thresholds are fitted
+ * to the exact whole-take, full-sequence computation. Its output may only be shown as a
+ * review candidate; it must never become a confirmed mistake or an accuracy score.
  */
 import type { Ayah } from "@/lib/quran/types";
 import type { AlignedAyahEvidence } from "./corrections";
@@ -34,8 +26,8 @@ export interface Fusion {
   clip: readonly [number, number];
 }
 
+/** Test-only values for synthetic scoring fixtures; never used as a production calibration fallback. */
 export const DEFAULT_FUSION: Fusion = { consSub: 0.5, consDel: 0.5, other: 0.8, clip: [-30, 30] };
-/** Quran Lab's published thresholds for the word readout; the model's own calibration overrides them. */
 export const DEFAULT_TAU = { strict: 7.0224, general: 5.5368, beginner: 3.9759 } as const;
 export type Preset = keyof typeof DEFAULT_TAU;
 
@@ -71,25 +63,59 @@ export function alphabetFrom(
   return { blank, bar, consonants, vowels };
 }
 
-/** Fusion weights and the word thresholds from the model's own calibration, when present. */
+/** Read only a complete, explicitly validated model word calibration; otherwise return null. */
 export function readCalibration(
   data: Readonly<Record<string, unknown>> | null | undefined,
   preset: Preset,
-): { tau: number; fusion: Fusion } {
-  const fusionData = (data?.["fusion"] ?? null) as {
-    a?: { cons_sub?: number; cons_del?: number; default?: number };
-    clip?: [number, number];
-  } | null;
-  const word = (data?.["word"] ?? null) as {
-    presets?: Record<string, { tau?: number }>;
-  } | null;
+): { tau: number; floor: number; fusion: Fusion } | null {
+  if (!data) return null;
+  const fusionData = data["fusion"] as
+    | {
+        a?: { cons_sub?: number; cons_del?: number; default?: number };
+        clip?: unknown;
+      }
+    | undefined;
+  const word = data["word"] as
+    | {
+        status?: string;
+        floor?: number;
+        presets?: Record<string, { tau?: number }>;
+      }
+    | undefined;
+  const validWeight = (value: unknown): value is number =>
+    typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1;
+  const a = fusionData?.a;
+  const candidateTau = word?.presets?.[preset]?.tau;
+  const floor = word?.floor;
+  const candidateClip = fusionData?.clip;
+  if (
+    word?.status !== "validated" ||
+    typeof candidateTau !== "number" ||
+    !Number.isFinite(candidateTau) ||
+    candidateTau <= 0 ||
+    typeof floor !== "number" ||
+    !Number.isFinite(floor) ||
+    floor <= 0 ||
+    !validWeight(a?.cons_sub) ||
+    !validWeight(a?.cons_del) ||
+    !validWeight(a?.default) ||
+    !Array.isArray(candidateClip) ||
+    candidateClip.length !== 2 ||
+    typeof candidateClip[0] !== "number" ||
+    typeof candidateClip[1] !== "number" ||
+    !Number.isFinite(candidateClip[0]) ||
+    !Number.isFinite(candidateClip[1]) ||
+    candidateClip[0] >= candidateClip[1]
+  )
+    return null;
   return {
-    tau: word?.presets?.[preset]?.tau ?? DEFAULT_TAU[preset],
+    tau: candidateTau,
+    floor,
     fusion: {
-      consSub: fusionData?.a?.cons_sub ?? DEFAULT_FUSION.consSub,
-      consDel: fusionData?.a?.cons_del ?? DEFAULT_FUSION.consDel,
-      other: fusionData?.a?.default ?? DEFAULT_FUSION.other,
-      clip: fusionData?.clip ?? DEFAULT_FUSION.clip,
+      consSub: a.cons_sub,
+      consDel: a.cons_del,
+      other: a.default,
+      clip: [candidateClip[0], candidateClip[1]],
     },
   };
 }
@@ -171,8 +197,6 @@ export function scoreWords(
   al: Alphabet,
   words: readonly (readonly number[])[],
   fusion: Fusion = DEFAULT_FUSION,
-  /** Scores already known for some words (same positions): those words are not scored again. */
-  known?: readonly (WordScore | null)[],
 ): WordScore[] | null {
   if (
     heads.logProbs.frames !== heads.inter1.frames ||
@@ -192,8 +216,6 @@ export function scoreWords(
   const T = final.frames;
   const [lo, hi] = fusion.clip;
   return words.map((word, w) => {
-    const have = known?.[w];
-    if (have) return have;
     if (word.length === 0) return { score: lo, best: null };
     const [i0, i1] = ranges[w]!;
     const c0 = Math.max(0, i0 - CONTEXT_TOKENS);
@@ -246,22 +268,17 @@ function heardForm(
 }
 
 /**
- * A word's score no longer changes once this many words have been said after it: its audio window and its
- * neighbouring sounds are complete. Live judging keeps such scores, so each update scores only the last words.
- */
-export const STABLE_AFTER = 3;
-
-/**
- * Replace the greedy faults of a comparison with Quran Lab's calibrated word readout.
- * Omitted words keep coming from the comparison (the readout cannot see a missing word).
- * Returns null when the heads are unusable, so callers can fall back to the comparison.
+ * Produce experimental word-level review candidates.
+ * This local-window approximation is not eligible to produce confirmed mistakes,
+ * a score, or a religious ruling. Production callers must gate it with validated
+ * model calibration and keep all returned issues in Needs review.
  */
 export function applyWordReadout(
   ayahs: readonly Ayah[],
   base: UnitDiffResult,
   run: UnitRun,
   heads: HeadSet | null,
-  options: { tau: number; fusion?: Fusion; cache?: Map<string, WordScore> },
+  options: { tau: number; floor?: number; fusion?: Fusion },
 ): {
   evidence: AlignedAyahEvidence[];
   mistakes: WordMistake[];
@@ -280,26 +297,13 @@ export function applyWordReadout(
   if (parts.length === 0) return null;
   const al = alphabetFrom(run.vocab, run.blankId, run.wordBarId);
   const partKeys = parts.map((part) => `${part.ayahIndex}:${part.refWord}`);
-  // Live: the words said long enough ago keep the score they already got (see STABLE_AFTER).
-  const cache = options.cache;
-  const stable = parts.length - STABLE_AFTER;
-  const seen = new Map<string, number>();
-  const signatures = parts.map((part, k) => {
-    const base = `${partKeys[k]}:${part.ids.join(",")}`;
-    const times = seen.get(base) ?? 0;
-    seen.set(base, times + 1);
-    return `${base}#${times}`;
-  });
-  const known = signatures.map((sig, k) => (cache && k < stable ? (cache.get(sig) ?? null) : null));
   const scored = scoreWords(
     heads,
     al,
     parts.map((part) => part.ids),
     options.fusion,
-    known,
   );
   if (!scored) return null;
-  if (cache) scored.forEach((result, k) => k < stable && cache.set(signatures[k]!, result));
   const lastPart = new Map<string, number>();
   partKeys.forEach((key, k) => lastPart.set(key, k));
   const name = (id: number) => run.vocab[id] ?? `#${id}`;
@@ -316,8 +320,13 @@ export function applyWordReadout(
     const firstComplete = parts.findIndex(
       (part, other) => partKeys[other] === key && part.complete,
     );
-    const result = scored[firstComplete >= 0 ? firstComplete : k]!;
-    const flaggedBy = meta.status === "recited" && result.best && result.score >= options.tau;
+    // An incomplete word cannot support a word-level candidate, even for manual review.
+    if (firstComplete < 0) continue;
+    const result = scored[firstComplete]!;
+    const flaggedBy =
+      meta.status === "recited" &&
+      result.best &&
+      result.score >= Math.max(options.tau, options.floor ?? Number.NEGATIVE_INFINITY);
     const heardNames = result.best ? heardForm(meta, result.best, name) : [];
     // The readout looks for one wrong sound. A word said wrongly in full (its sounds heard as other sounds) is
     // still a wrong word. A word with sounds merely not decoded is not: the readout judges it by the audio.

@@ -238,9 +238,11 @@ export interface WordMeta {
 export interface AttemptPart {
   ayahIndex: number;
   refWord: number;
-  /** Expected sounds of the part, in order. */
+  /** Expected sounds covered by this attempt, in order. */
   ids: number[];
-  /** Every sound of the word was covered in this attempt. */
+  /** Expected units that received an actual decoded sound (match or substitution). */
+  heardUnits: number;
+  /** Every expected sound in the word was actually heard in this attempt. */
   complete: boolean;
 }
 
@@ -358,7 +360,9 @@ export function unitDiffToEvidence(
   const attemptOf = new Map<string, number>();
   /** In how many attempts each word was touched. */
   const attemptsAt = new Map<string, number>();
-  const attemptParts: Map<string, { units: number[]; said: boolean }>[] = [new Map()];
+  const attemptParts: Map<string, { units: number[]; said: boolean; heardUnits: number }>[] = [
+    new Map(),
+  ];
   const flushInsertions = (target: ExpectedUnit) => {
     for (const ins of pendingInsertions.splice(0)) {
       const f = findings.get(keyOf(target));
@@ -392,9 +396,10 @@ export function unitDiffToEvidence(
       attemptsAt.set(key, (attemptsAt.get(key) ?? 0) + 1);
     }
     lastUnitOf.set(key, Math.max(lastUnitOf.get(key) ?? 0, unitIndex + 1));
-    const part = attemptParts[attempt]!.get(key) ?? { units: [], said: false };
+    const part = attemptParts[attempt]!.get(key) ?? { units: [], said: false, heardUnits: 0 };
     part.units.push(unitIndex);
     part.said ||= said;
+    if (said) part.heardUnits++;
     attemptParts[attempt]!.set(key, part);
     return f;
   };
@@ -478,7 +483,10 @@ export function unitDiffToEvidence(
           ayahIndex: a,
           refWord: w,
           ids: part.units.sort((x, y) => x - y).map((u) => expected[u]!.id),
-          complete: part.units.length === findings.get(key)!.total,
+          heardUnits: part.heardUnits,
+          complete:
+            part.units.length === findings.get(key)!.total &&
+            part.heardUnits === findings.get(key)!.total,
         };
       }),
   );
@@ -574,10 +582,10 @@ export function unitDiffToEvidence(
       flushOmitted();
       if (f.matched === f.total && !f.extra.length) return;
       const letterSub = f.subs.some((s) => !isVowel(s.expected) || !isVowel(s.heard));
-      // Live, without the calibrated readout: only a wrong or missing letter is judged. The plain comparison is
-      // too unreliable for vowel lengths and stray sounds, which would wrongly mark words the learner got right.
-      const letterMissing = f.deleted.some((d) => d !== "" && !isVowel(d));
-      if (openEnd && !letterSub && !letterMissing) return;
+      // Live, without a calibrated Tajweed readout: expose phoneme substitutions/deletions only after
+      // a complete word attempt. This can include short-vowel/length differences, so callers must keep
+      // the result provisional; extra sounds are excluded here because breaths/noise can resemble insertions.
+      if (openEnd && f.subs.length === 0 && f.deleted.length === 0) return;
       const category: AlignedAyahEvidence["issues"][number]["category"] = letterSub
         ? "substituted"
         : f.subs.length || f.deleted.length

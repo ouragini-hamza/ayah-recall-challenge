@@ -9,7 +9,7 @@ import { IssuePopover } from "./issue-popover";
 const DIGITS = "٠١٢٣٤٥٦٧٨٩";
 const arabicNumber = (n: number) => String(n).replace(/\d/g, (d) => DIGITS[Number(d)] ?? d);
 
-/** Every mistake looks the same: the word is red. */
+/** Reserved for reliable, aligned error evidence. */
 const WRONG = "bg-destructive-soft text-destructive";
 /** The word being read again right now: light brown, not judged again. A word already marked wrong stays red. */
 const REREAD = "bg-[#a47c52]/10 text-[#a47c52]";
@@ -27,7 +27,7 @@ interface LivePassageProps {
   hinted?: readonly HintedWord[];
 }
 
-/** The passage as it is being recited: only words already said are shown, each marked as it is judged. */
+/** The passage as it is being recited: only words already reached are shown. */
 export function LivePassage({
   ayahs,
   revealedUntil,
@@ -82,7 +82,7 @@ export function LivePassage({
                         ? WRONG
                         : rereadKeys.has(`${ayahIndex}:${index}`)
                           ? REREAD
-                          : "text-success",
+                          : "text-foreground",
                     issue?.reviewNeeded && "underline decoration-dashed",
                     isHint && "border-b-2 border-dashed border-gold",
                   )}

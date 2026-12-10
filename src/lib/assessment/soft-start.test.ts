@@ -129,6 +129,7 @@ function judge(firstSounds: (ids: number[]) => { id: number; strength: number }[
   );
   return {
     meta: base.wordsMeta.find((m) => m.refWord === 4)!,
+    completeAttempt: base.attempts.flat().some((part) => part.refWord === 4 && part.complete),
     flagged: out!.evidence[0]!.issues.map((i) => i.wordSpan.start),
   };
 }
@@ -141,8 +142,9 @@ describe("a word whose first sounds were said softly", () => {
     expect(r.flagged).not.toContain(r.meta.wordIndex);
   });
 
-  it("is flagged when the audio really lacks its first sounds", () => {
+  it("does not issue a word-level candidate when the decoded attempt lacks the word's first sounds", () => {
     const r = judge(absent);
-    expect(r.flagged).toContain(r.meta.wordIndex);
+    expect(r.completeAttempt).toBe(false);
+    expect(r.flagged).not.toContain(r.meta.wordIndex);
   });
 });

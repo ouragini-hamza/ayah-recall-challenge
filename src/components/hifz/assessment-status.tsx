@@ -10,7 +10,8 @@ export function AssessmentStatus({ result }: { result: AssessmentResult | null }
   const t = useStrings();
   if (!result) return null;
   const Icon =
-    result.status === "observed"
+    result.status === "observed" ||
+    (result.status === "completed" && result.method === "unavailable")
       ? AudioLines
       : result.status === "not_connected" || result.status === "setup_needed"
         ? CircleDashed
@@ -20,9 +21,13 @@ export function AssessmentStatus({ result }: { result: AssessmentResult | null }
             ? TriangleAlert
             : CircleCheck;
   const label =
-    result.status === "completed"
-      ? format(t.assessment.completed, { provider: result.providerId })
-      : t.assessment[result.status];
+    result.status === "completed" && result.method === "unavailable"
+      ? "اكتملت الجولة — لم يصدر حكم آلي موثوق"
+      : result.status === "completed" && result.method === "experimental"
+        ? "اكتملت الجولة — توجد إشارات تحتاج إلى مراجعة"
+        : result.status === "completed"
+          ? format(t.assessment.completed, { provider: result.providerId })
+          : t.assessment[result.status];
   return (
     <>
       <p
@@ -34,9 +39,9 @@ export function AssessmentStatus({ result }: { result: AssessmentResult | null }
       </p>
       {result.status === "completed" && result.method && (
         <p lang="ar" dir="rtl" className="basis-full text-xs text-muted-foreground">
-          {result.method === "readout"
-            ? "تم التصحيح بطريقة Quran Lab الرسمية (حساسية المبتدئ)."
-            : "تمت مقارنة الأصوات المسموعة بالأصوات المتوقعة."}
+          {result.method === "experimental"
+            ? "هذه إشارات صوتية تجريبية للمراجعة فقط؛ لم تُعتمد كأخطاء مؤكدة."
+            : "لم يصدر حكم آلي موثوق لهذه الجولة؛ عُرضت مخرجات النموذج دون احتساب درجة."}
         </p>
       )}
       {result.status === "completed" && result.transcript && (
