@@ -63,7 +63,7 @@ export function alphabetFrom(
   return { blank, bar, consonants, vowels };
 }
 
-/** Fusion weights and the word thresholds from the model's own calibration, when present. */
+/** Read only a complete, explicitly validated model word calibration; otherwise return null. */
 export function readCalibration(
   data: Readonly<Record<string, unknown>> | null | undefined,
   preset: Preset,
@@ -254,9 +254,10 @@ function heardForm(
 }
 
 /**
- * Replace the greedy faults of a comparison with Quran Lab's calibrated word readout.
- * Omitted words keep coming from the comparison (the readout cannot see a missing word).
- * Returns null when the heads are unusable, so callers can fall back to the comparison.
+ * Produce experimental word-level review candidates.
+ * This local-window approximation is not eligible to produce confirmed mistakes,
+ * a score, or a religious ruling. Production callers must gate it with validated
+ * model calibration and keep all returned issues in Needs review.
  */
 export function applyWordReadout(
   ayahs: readonly Ayah[],
