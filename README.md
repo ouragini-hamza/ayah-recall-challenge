@@ -95,3 +95,12 @@ The npm dependency remains pinned to `4.0.2` until a controlled upgrade to `4.1.
 
 ### Configure the web key
 
+1. Sign in at [Quran Lab SDK](https://sdk.quranlab.ai/) with the Hugging Face account that has accepted the model licence.
+2. Create a **web key** for this app and allow the exact HTTPS origin(s) where it runs. Add the local development origin and each hosted preview/production origin that you use.
+3. For local development, copy `.env.example` to `.env.local` and set `VITE_QURANLAB_KEY`. Do not commit a real key or use a desktop key in the browser. For hosted builds, configure the same origin-restricted web key in the hosting platform's environment settings.
+4. Open the app over HTTPS, choose a round, and prepare the local model. The first use downloads/opens the model on the learner's device; subsequent use can use the verified browser cache.
+
+### Licence and safety
+
+Follow Quran Lab's model licence: do not paywall model-powered features, train another model on TajweedFormer outputs, or present automated feedback as an authoritative religious ruling. Treat uncertain results as review prompts and verify them with a qualified teacher.
+
