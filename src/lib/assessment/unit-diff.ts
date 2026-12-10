@@ -238,9 +238,11 @@ export interface WordMeta {
 export interface AttemptPart {
   ayahIndex: number;
   refWord: number;
-  /** Expected sounds of the part, in order. */
+  /** Expected sounds covered by this attempt, in order. */
   ids: number[];
-  /** Every sound of the word was covered in this attempt. */
+  /** Expected units that received an actual decoded sound (match or substitution). */
+  heardUnits: number;
+  /** Every expected sound in the word was actually heard in this attempt. */
   complete: boolean;
 }
 
@@ -358,7 +360,7 @@ export function unitDiffToEvidence(
   const attemptOf = new Map<string, number>();
   /** In how many attempts each word was touched. */
   const attemptsAt = new Map<string, number>();
-  const attemptParts: Map<string, { units: number[]; said: boolean }>[] = [new Map()];
+  const attemptParts: Map<string, { units: number[]; said: boolean; heardUnits: number }>[] = [new Map()];
   const flushInsertions = (target: ExpectedUnit) => {
     for (const ins of pendingInsertions.splice(0)) {
       const f = findings.get(keyOf(target));
@@ -392,9 +394,10 @@ export function unitDiffToEvidence(
       attemptsAt.set(key, (attemptsAt.get(key) ?? 0) + 1);
     }
     lastUnitOf.set(key, Math.max(lastUnitOf.get(key) ?? 0, unitIndex + 1));
-    const part = attemptParts[attempt]!.get(key) ?? { units: [], said: false };
+    const part = attemptParts[attempt]!.get(key) ?? { units: [], said: false, heardUnits: 0 };
     part.units.push(unitIndex);
     part.said ||= said;
+    if (said) part.heardUnits++;
     attemptParts[attempt]!.set(key, part);
     return f;
   };
@@ -478,7 +481,10 @@ export function unitDiffToEvidence(
           ayahIndex: a,
           refWord: w,
           ids: part.units.sort((x, y) => x - y).map((u) => expected[u]!.id),
-          complete: part.units.length === findings.get(key)!.total,
+          heardUnits: part.heardUnits,
+          complete:
+            part.units.length === findings.get(key)!.total &&
+            part.heardUnits === findings.get(key)!.total,
         };
       }),
   );
