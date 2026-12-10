@@ -37,6 +37,7 @@ export interface TajweedReferenceWord {
 
 export interface TajweedReferenceSnapshot {
   ayahKey: string;
+  referenceText: string;
   words: TajweedReferenceWord[];
   crossAyah: { previous: TajweedReferenceForm[]; next: TajweedReferenceForm[] } | null;
 }
@@ -74,6 +75,7 @@ export async function loadTajweedReference(
           : null;
       records.push({
         ayahKey: ayah.key,
+        referenceText: ayah.text,
         words: words.map((word) => ({
           index: word.index,
           offset: word.offset,
