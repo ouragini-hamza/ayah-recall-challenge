@@ -152,7 +152,9 @@ describe("a different word in the place of the right one", () => {
     expect(r.method).toBe("provisional");
     expect(r.blocked).toEqual([]);
     expect(issues(r)).toContain(3);
-    expect(r.evidence[0]!.issues.find((issue) => issue.wordSpan.start === 3)?.reviewNeeded).toBe(true);
+    expect(r.evidence[0]!.issues.find((issue) => issue.wordSpan.start === 3)?.reviewNeeded).toBe(
+      true,
+    );
   });
 
   it("keeps provisional live marks when the full-head path is used", () => {
@@ -216,7 +218,9 @@ describe("a wrong word that is read again right", () => {
     expect(r.method).toBe("provisional");
     expect(r.blocked).toEqual([]);
     expect(issues(r)).toContain(6);
-    expect(r.evidence[0]!.issues.find((issue) => issue.wordSpan.start === 6)?.reviewNeeded).toBe(true);
+    expect(r.evidence[0]!.issues.find((issue) => issue.wordSpan.start === 6)?.reviewNeeded).toBe(
+      true,
+    );
   });
 
   it("keeps the first complete wrong attempt marked after a correct reread", () => {
