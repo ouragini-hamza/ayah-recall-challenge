@@ -1,8 +1,10 @@
 /**
- * Live progress alignment.
+ * Provisional live correction from settled TajweedFormer phoneme tokens.
  *
- * It deliberately does not issue error verdicts: the current local word scorer is not the exact
- * vector-verified Quran Lab engine. Use the aligned reference only to reveal how far the reader got.
+ * Only high-confidence consonant substitutions/omissions from a complete word attempt
+ * are surfaced. The alignment is recomputed as the settled prefix grows; it never blocks
+ * the learner and every live mark remains review-needed until the whole-take engine is
+ * vector-verified against Quran Lab's reference suite.
  */
 import type { Ayah } from "@/lib/quran/types";
 import type { AlignedAyahEvidence } from "./corrections";
@@ -22,9 +24,8 @@ export interface LiveJudgement {
   rereading: WordRef[];
   /** How far the learner has got (expected sounds); pass it back as `minEnd` on the next update. */
   frontier: number;
-  /** No live error verdict is issued until the exact feedback engine is validated. */
-  method: "unavailable";
-  /** Word-level alignment details retained for the local diagnostic trace. */
+  /** Live marks are provisional, never a calibrated final verdict. */
+  method: "provisional";
   wordsMeta: WordMeta[];
   attempts: AttemptPart[][];
   faulty: string[];
@@ -37,22 +38,47 @@ export function judgeLive(
   minEnd = 0,
 ): LiveJudgement {
   const base = unitDiffToEvidence(ayahs, run, promptWords, { openEnd: true, minEnd });
-  // Live alignment is used only to reveal progress. Until the exact calibrated
-  // engine is integrated and vector-verified, it must not mark words wrong or
-  // block the learner based on a greedy/approximate sound comparison.
-  const reviewEvidence = base.evidence.map((ayah) => ({
-    ...ayah,
+
+  // A partial word is not enough to accuse the learner: wait until all expected units
+  // in that word have been covered in one attempt. Then show only clear, high-confidence
+  // consonant faults; vowel-length/Tajweed judgements remain for a separately calibrated engine.
+  const completeKeys = new Set(
+    base.attempts
+      .flat()
+      .filter((part) => part.complete)
+      .map((part) => `${part.ayahIndex}:${part.refWord}`),
+  );
+  const completeSourceWords = new Set(
+    base.wordsMeta
+      .filter((word) => completeKeys.has(`${word.ayahIndex}:${word.refWord}`))
+      .map((word) => `${word.ayahIndex}:${word.wordIndex}`),
+  );
+
+  const evidence = base.evidence.map((ayahEvidence, ayahIndex) => ({
+    ...ayahEvidence,
     complete: false,
     reviewNeeded: true,
-    issues: [],
+    issues: ayahEvidence.issues
+      // Low-confidence findings are deliberately not painted as errors.
+      .filter((issue) => !issue.reviewNeeded)
+      // A finding can cover a word span; require at least one fully attempted word in it.
+      .filter((issue) =>
+        Array.from(
+          { length: issue.wordSpan.end - issue.wordSpan.start },
+          (_, offset) => issue.wordSpan.start + offset,
+        ).some((wordIndex) => completeSourceWords.has(`${ayahIndex}:${wordIndex}`)),
+      )
+      // The red mark is useful live feedback, but it is not yet a validated final judgement.
+      .map((issue) => ({ ...issue, reviewNeeded: true })),
   }));
+
   return {
-    evidence: reviewEvidence,
+    evidence,
     revealedUntil: base.reachedUntil,
     blocked: [],
     rereading: base.rereading,
     frontier: base.frontier,
-    method: "unavailable",
+    method: "provisional",
     wordsMeta: base.wordsMeta,
     attempts: base.attempts,
     faulty: [],
