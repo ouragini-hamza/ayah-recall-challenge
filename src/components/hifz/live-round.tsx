@@ -12,7 +12,7 @@ import { HeadAccumulator, judgeLive, type LiveJudgement } from "@/lib/assessment
 import { downloadJson, LiveTrace } from "@/lib/assessment/live-trace";
 import type { ExpectedAyahUnits, UnitRun, WordRef } from "@/lib/assessment/unit-diff";
 import type { WordScore } from "@/lib/assessment/word-readout";
-import { beepState, playBeep, primeBeep } from "@/lib/audio/beep";
+import { beepState, primeBeep } from "@/lib/audio/beep";
 import type { Ayah } from "@/lib/quran/types";
 import { LivePassage } from "./live-passage";
 
@@ -166,7 +166,7 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
         revealedUntil: ayahs.map(() => 0),
         blocked: [],
         rereading: [],
-        method: "greedy",
+        method: "unavailable",
         heard: 0,
         confirmed: 0,
       });
@@ -212,14 +212,6 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
               s.frontier = Math.max(s.frontier, s.judged.frontier);
             }
             const out = s.judged;
-            // A word said wrongly: one soft warning sound, once, when it is first held back.
-            const first = out.blocked[0];
-            const heldKey = first ? `${first.ayahIndex}:${first.wordIndex}` : null;
-            if (heldKey && heldKey !== s.beepedFor) {
-              playBeep();
-              s.trace.addEvent("beep", { word: heldKey });
-            }
-            s.beepedFor = heldKey;
             setView({
               evidence: out.evidence,
               revealedUntil: out.revealedUntil,
