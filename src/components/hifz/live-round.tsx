@@ -10,6 +10,7 @@ import { applyHints, nextHintWord, type HintedWord } from "@/lib/assessment/hint
 import { quranLab } from "@/lib/assessment/quranlab";
 import { judgeLive, type LiveJudgement } from "@/lib/assessment/live-judge";
 import { downloadJson, LiveTrace } from "@/lib/assessment/live-trace";
+import { loadTajweedReference } from "@/lib/assessment/tajweed-reference";
 import type { ExpectedAyahUnits, UnitRun, WordRef } from "@/lib/assessment/unit-diff";
 import { beepState, primeBeep } from "@/lib/audio/beep";
 import type { Ayah } from "@/lib/quran/types";
@@ -116,6 +117,7 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
           wordCount: u.wordCount,
         });
       }
+      const tajweedReference = await loadTajweedReference(model, ayahs);
       s.model = model;
       s.reference = reference;
       s.vocab = Array.from({ length: model.tokens.count }, (_, id) => model.tokens.name(id));
@@ -133,6 +135,9 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
         // What the judge was given, so a take can be judged again offline exactly as it was live.
         vocab: s.vocab,
         reference: s.reference,
+        tajweedReference: tajweedReference.records,
+        tajweedReferenceNames: tajweedReference.names,
+        tajweedReferenceError: tajweedReference.error,
         userAgent: typeof navigator === "undefined" ? null : navigator.userAgent,
         startedAt: new Date().toISOString(),
       });
