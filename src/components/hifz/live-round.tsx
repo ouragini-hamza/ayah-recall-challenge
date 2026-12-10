@@ -11,6 +11,7 @@ import { quranLab } from "@/lib/assessment/quranlab";
 import { judgeLive, type LiveJudgement } from "@/lib/assessment/live-judge";
 import { downloadJson, LiveTrace } from "@/lib/assessment/live-trace";
 import { loadTajweedReference } from "@/lib/assessment/tajweed-reference";
+import { hasCompletedFinalWord } from "@/lib/assessment/passage-completion";
 import type { ExpectedAyahUnits, UnitRun, WordRef } from "@/lib/assessment/unit-diff";
 import { beepState, primeBeep } from "@/lib/audio/beep";
 import type { Ayah } from "@/lib/quran/types";
@@ -213,18 +214,14 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
             // Stop only after a complete attempt at the final target word.
             // Merely touching/partially decoding that word is not enough.
             const finalAyahIndex = ayahs.length - 1;
+            const finalWordCompleted = hasCompletedFinalWord(
+              finalAyahIndex,
+              out.wordsMeta,
+              out.attempts,
+            );
             const finalWord = [...out.wordsMeta]
               .reverse()
               .find((word) => word.ayahIndex === finalAyahIndex);
-            const finalWordCompleted =
-              finalWord !== undefined &&
-              out.attempts.some((attempt) =>
-                attempt.some((part) =>
-                  part.ayahIndex === finalAyahIndex &&
-                  part.refWord === finalWord.refWord &&
-                  part.complete,
-                ),
-              );
             if (finalWordCompleted && !s.finishing) {
               s.trace.addEvent("autoFinish", {
                 reason: "selected_passage_completed",
