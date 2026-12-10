@@ -312,6 +312,17 @@ describe("automatic passage completion", () => {
     const last = out.wordsMeta.filter((word) => word.ayahIndex === 0).at(-1)!;
     expect(out.attempts.flat().find((part) => part.refWord === last.refWord)?.complete).toBe(false);
   });
+
+  it("does not treat a final word with an omitted internal sound as complete", () => {
+    const finalWord = said(18, 18);
+    const heard = [...said(0, 17), ...finalWord.slice(1)];
+    const out = unitDiffToEvidence([ayah], run(heard), 0, { openEnd: true });
+    const last = out.wordsMeta.filter((word) => word.ayahIndex === 0).at(-1)!;
+    const part = out.attempts.flat().find((attempt) => attempt.refWord === last.refWord);
+    expect(part?.ids).toHaveLength(finalWord.length);
+    expect(part?.heardUnits).toBe(finalWord.length - 1);
+    expect(part?.complete).toBe(false);
+  });
 });
 
 describe("live: a wrong word is held back", () => {
