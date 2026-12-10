@@ -173,7 +173,7 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
             s.lastTokens = decoded.tokens.map((t) => ({ id: t.id, confidence: t.confidence }));
             s.trace.addChunk(chunk, (id) => s.vocab[id] ?? `#${id}`);
             const confirmed = s.lastTokens.slice(0, decoded.settled);
-            // Judged again only when more sounds are confirmed: the readout is the costly part.
+            // Recompute progress only when the model settles additional sounds.
             if (!s.judged || s.judgedFor !== confirmed.length) {
               const last = decoded.settled > 0 ? decoded.tokens[decoded.settled - 1] : undefined;
               s.judged = judgeLive(
@@ -218,7 +218,7 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
             const finalWord = [...out.wordsMeta]
               .reverse()
               .find((word) => word.ayahIndex === finalAyahIndex);
-            if (finalWordCompleted && !s.finishing) {
+            if (finalWordCompleted && finalWord && !s.finishing) {
               s.trace.addEvent("autoFinish", {
                 reason: "selected_passage_completed",
                 ayah: ayahs[finalAyahIndex]?.key,
