@@ -239,14 +239,14 @@ describe("applyWordReadout (An-Nahl 16:59, real learner sounds as synthetic audi
     return { out, base };
   };
 
-  it("flags exactly the words the learner got wrong, plus the omitted tail", () => {
+  it("only emits candidates for complete word attempts, plus the omitted tail", () => {
     const { out } = judge(heardIds);
     expect(out).not.toBeNull();
     const issues = out!.evidence[0]!.issues;
-    expect(issues.map((i) => i.wordSpan.start)).toEqual([0, 9, 13, 17]);
+    expect(issues.map((i) => i.wordSpan.start)).toEqual([9, 17]);
     expect(issues.find((i) => i.wordSpan.start === 17)?.category).toBe("omitted");
     expect(issues.find((i) => i.wordSpan.start === 9)?.explanation).toContain("لكنك مددتها");
-    expect(mapAlignedCorrections([ayah], out!.evidence).ayahs[0]?.issues).toHaveLength(4);
+    expect(mapAlignedCorrections([ayah], out!.evidence).ayahs[0]?.issues).toHaveLength(2);
   });
 
   it("counts a word wrong when any complete reading of it was wrong, even if it is re-read correctly", () => {
