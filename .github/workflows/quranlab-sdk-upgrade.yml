@@ -51,7 +51,7 @@ jobs:
           git fetch origin main
           files="$(git diff --name-only origin/main...HEAD | grep -E '[.](ts|tsx|js|jsx|json|md|yml)$' || true)"
           if [ -n "$files" ]; then
-            printf '%s\\n' "$files" | xargs bunx prettier --write
+            printf '%s\n' "$files" | xargs bunx prettier --write
           fi
 
       - name: Commit formatting fixes
@@ -71,7 +71,7 @@ jobs:
         run: |
           files="$(git diff --name-only origin/main...HEAD | grep -E '[.](ts|tsx)$' || true)"
           if [ -n "$files" ]; then
-            printf '%s\\n' "$files" | xargs bunx eslint
+            printf '%s\n' "$files" | xargs bunx eslint
           fi
 
       - name: Build production app
