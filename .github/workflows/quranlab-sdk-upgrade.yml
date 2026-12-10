@@ -2,6 +2,7 @@ name: Quran Lab SDK 4.1.0 upgrade
 
 on:
   pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
     branches:
       - main
   push:
