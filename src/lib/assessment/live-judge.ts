@@ -1,10 +1,8 @@
 /**
- * Live judging with the model's own calibrated word readout.
+ * Live progress alignment.
  *
- * The plain comparison of heard and expected sounds is too unreliable to judge a word (it marks words the
- * learner got right). While the learner recites, every chunk brings the model's raw output; joined together
- * they are the same heads the final judge uses, so a word is judged live by Quran Lab's likelihood-ratio
- * readout. The plain comparison still decides which words have been reached, and is the fallback.
+ * It deliberately does not issue error verdicts: the current local word scorer is not the exact
+ * vector-verified Quran Lab engine. Use the aligned reference only to reveal how far the reader got.
  */
 import type { Ayah } from "@/lib/quran/types";
 import type { AlignedAyahEvidence } from "./corrections";
@@ -117,9 +115,9 @@ export interface LiveJudgement {
   rereading: WordRef[];
   /** How far the learner has got (expected sounds); pass it back as `minEnd` on the next update. */
   frontier: number;
-  /** `readout`: judged by the calibrated readout. `greedy`: the plain comparison (letters only). */
+  /** No live error verdict is issued until the exact feedback engine is validated. */
   method: "unavailable";
-  /** For the take record only: every word with what was heard for it, and the keys of the words judged wrong. */
+  /** Word-level alignment details retained for the local diagnostic trace. */
   wordsMeta: WordMeta[];
   attempts: AttemptPart[][];
   faulty: string[];
