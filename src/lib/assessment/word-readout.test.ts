@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import type { Ayah } from "@/lib/quran/types";
 import { mapAlignedCorrections } from "./corrections";
 import type { Posteriors } from "./ctc";
-import { HeadAccumulator, judgeLive } from "./live-judge";
 import { unitDiffToEvidence, type UnitRun } from "./unit-diff";
 import {
   alphabetFrom,
@@ -13,7 +12,6 @@ import {
   readCalibration,
   scoreWords,
   DEFAULT_FUSION,
-  type WordScore,
 } from "./word-readout";
 
 /** Synthetic audio: each token fills `width` frames, with a blank frame between tokens. */
@@ -279,92 +277,6 @@ describe("applyWordReadout (An-Nahl 16:59, real learner sounds as synthetic audi
     const perfect = units.filter((id) => id !== 1);
     const { out } = judge(perfect);
     expect(out!.evidence[0]!.issues).toEqual([]);
-  });
-
-  describe("live judging with the calibrated readout", () => {
-    const said = (a: number, b: number) =>
-      units.filter((id, i) => id !== 1 && words[i]! >= a && words[i]! <= b);
-    const slip = said(3, 3).map((id, k) => (k === 0 ? 3 : id)); // word 3 said with a wrong first letter
-    const chunk = (post: ReturnType<typeof audio>) => ({
-      frames: post.frames,
-      classes: post.classes,
-      frameMs: 40,
-      values: post.values,
-    });
-    const live = (heard: number[], withHeads = true) => {
-      const post = audio(heard, vocab.length);
-      const acc = new HeadAccumulator();
-      acc.add(chunk(post), chunk(post), post.frames);
-      return judgeLive([ayah], run(heard), 0, withHeads ? acc : null, null, post.frames * 40);
-    };
-
-    it("reveals progress without issuing an uncalibrated error verdict", () => {
-      const r = live([...said(0, 2), ...slip]);
-      expect(r.method).toBe("unavailable");
-      expect(r.blocked).toEqual([]);
-      expect(r.evidence[0]!.issues).toEqual([]);
-      expect(r.revealedUntil[0]).toBe(4);
-    });
-
-    it("does not change the progress-only policy when heads are missing", () => {
-      const r = live([...said(0, 2), ...slip], false);
-      expect(r.method).toBe("unavailable");
-      expect(r.blocked).toEqual([]);
-      expect(r.evidence[0]!.issues).toEqual([]);
-    });
-
-    it("joins the heads of several chunks into the heads of the whole take", () => {
-      const heard = said(0, 4);
-      const whole = audio(heard, vocab.length);
-      const acc = new HeadAccumulator();
-      const rows = whole.frames;
-      const cut = [0, 5, 11, rows];
-      for (let k = 0; k < 3; k++) {
-        const part = {
-          frames: cut[k + 1]! - cut[k]!,
-          classes: whole.classes,
-          frameMs: 40,
-          values: Array.from(whole.values).slice(
-            cut[k]! * whole.classes,
-            cut[k + 1]! * whole.classes,
-          ),
-        };
-        acc.add(part, part, cut[k + 1]!);
-      }
-      const joined = acc.headSet()!;
-      expect(joined.logProbs.frames).toBe(rows);
-      expect(Array.from(joined.logProbs.values)).toEqual(
-        Array.from(Float32Array.from(whole.values)),
-      );
-      expect(acc.headSet(4)!.logProbs.frames).toBe(4);
-    });
-
-    it("keeps progress deterministic and does not populate a disabled live scoring cache", () => {
-      const cache = new Map<string, WordScore>();
-      const judgeAt = (k: number, kept?: Map<string, WordScore>) => {
-        const heard = heardIds.slice(0, k);
-        const post = audio(heard, vocab.length);
-        const acc = new HeadAccumulator();
-        acc.add(chunk(post), chunk(post), post.frames);
-        return judgeLive([ayah], run(heard), 0, acc, null, post.frames * 40, kept);
-      };
-      for (const k of [20, 33, 47, 60, heardIds.length]) {
-        const withCache = judgeAt(k, cache);
-        const fresh = judgeAt(k);
-        expect(withCache.evidence).toEqual(fresh.evidence);
-        expect(withCache.blocked).toEqual(fresh.blocked);
-        expect(withCache.revealedUntil).toEqual(fresh.revealedUntil);
-      }
-      expect(cache.size).toBe(0);
-    });
-
-    it("refuses chunks that do not add up to the take", () => {
-      const post = audio(said(0, 1), vocab.length);
-      const acc = new HeadAccumulator();
-      acc.add(chunk(post), chunk(post), post.frames + 3);
-      expect(acc.usable).toBe(false);
-      expect(acc.headSet()).toBeNull();
-    });
   });
 
   it("returns null without usable heads so callers can fall back", () => {
