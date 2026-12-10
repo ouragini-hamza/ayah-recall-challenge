@@ -28,7 +28,7 @@ describe("hasCompletedFinalWord", () => {
   });
 
   it("does not finish when the final target word was omitted or is absent", () => {
-    expect(hasCompletedFinalWord(0, [word(0)], [[part(0, true)]])).toBe(true);
+    expect(hasCompletedFinalWord(0, [word(0), word(1)], [[part(0, true)]])).toBe(false);
     expect(hasCompletedFinalWord(0, [word(0)], [])).toBe(false);
     expect(hasCompletedFinalWord(1, [word(0)], [[part(0, true)]])).toBe(false);
   });
