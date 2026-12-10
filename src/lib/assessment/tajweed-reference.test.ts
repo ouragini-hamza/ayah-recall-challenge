@@ -16,7 +16,7 @@ const ayah: Ayah = {
 
 describe("loadTajweedReference", () => {
   it("reports unavailable metadata without inventing Tajweed rules", async () => {
-    const model = { reference: { fetch: vi.fn(), units: vi.fn() } } as unknown as TajweedModel;
+    const model = { reference: null } as unknown as TajweedModel;
     const result = await loadTajweedReference(model, [ayah]);
     expect(result.records).toBeNull();
     expect(result.error).toContain("does not expose");
@@ -24,6 +24,7 @@ describe("loadTajweedReference", () => {
 
   it("copies the official unit flags, madd and reading forms", async () => {
     const reference = {
+      fetch: vi.fn().mockResolvedValue(undefined),
       words: vi.fn().mockResolvedValue([{
         index: 0,
         offset: 0,
@@ -61,6 +62,7 @@ describe("loadTajweedReference", () => {
     expect(result.records?.[0]?.words[0]?.flags[0]?.ghunna).toBe(2);
     expect(result.records?.[0]?.words[0]?.madd[0]?.accepted).toEqual([4]);
     expect(result.records?.[0]?.words[0]?.forms[0]?.mode).toBe("sukun");
+    expect(reference.fetch).toHaveBeenCalledOnce();
     expect(reference.words).toHaveBeenCalledWith(1, 1);
   });
 });
