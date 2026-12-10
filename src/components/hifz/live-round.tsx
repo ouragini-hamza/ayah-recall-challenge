@@ -8,6 +8,8 @@ import { mapAlignedCorrections, type AlignedAyahEvidence } from "@/lib/assessmen
 import { headSetFrom, judgeFinal } from "@/lib/assessment/final-judge";
 import { applyHints, nextHintWord, type HintedWord } from "@/lib/assessment/hints";
 import { quranLab } from "@/lib/assessment/quranlab";
+import type { RawObservation } from "@/lib/assessment/quranlab-inference";
+import type { TajweedReferenceSnapshot } from "@/lib/assessment/tajweed-reference";
 import { judgeLive, type LiveJudgement } from "@/lib/assessment/live-judge";
 import { downloadJson, LiveTrace } from "@/lib/assessment/live-trace";
 import { loadTajweedReference } from "@/lib/assessment/tajweed-reference";
@@ -59,6 +61,9 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
     model: null as TajweedModel | null,
     vocab: [] as (string | null)[],
     reference: [] as ExpectedAyahUnits[],
+    referenceDetails: null as TajweedReferenceSnapshot[] | null,
+    referenceDetailsError: null as string | null,
+    referenceNames: [] as string[],
     lastTokens: [] as Heard[],
     startedAt: 0,
     closed: false,
@@ -121,6 +126,9 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
       const tajweedReference = await loadTajweedReference(model, ayahs);
       s.model = model;
       s.reference = reference;
+      s.referenceDetails = tajweedReference.records;
+      s.referenceDetailsError = tajweedReference.error;
+      s.referenceNames = tajweedReference.names;
       s.vocab = Array.from({ length: model.tokens.count }, (_, id) => model.tokens.name(id));
       s.lastTokens = [];
       s.hints = [];
@@ -252,10 +260,62 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
     try {
       let tokens = s.lastTokens;
       let headSet: ReturnType<typeof headSetFrom> = null;
+      let observation: RawObservation | undefined;
       try {
         const heads = await session.finish();
         const decoded = heads.decoded();
-        if (decoded) tokens = decoded.tokens.map((t) => ({ id: t.id, confidence: t.confidence }));
+        if (decoded) {
+          tokens = decoded.tokens.map((t) => ({ id: t.id, confidence: t.confidence }));
+          const round = (value: number) => Math.round(value * 1000) / 1000;
+          const fullHeads: RawObservation["capture"]["heads"] = {};
+          for (const name of heads.names) {
+            const head = heads.get(name);
+            if (head && name !== "id_log_probs") {
+              fullHeads[name] = {
+                frameMs: head.frameMs,
+                frames: head.frames,
+                classes: head.classes,
+                values: Array.from(head.values, round),
+              };
+            }
+          }
+          const calibration = s.model?.calibration
+            ? { context: s.model.defaultContext, data: s.model.calibration.context(s.model.defaultContext) }
+            : null;
+          observation = {
+            text: decoded.text,
+            tokens: decoded.tokens.map((token) => ({ ...token })),
+            settled: decoded.settled,
+            isFinal: decoded.isFinal,
+            heads: heads.names.flatMap((name) => {
+              const head = heads.get(name);
+              return head
+                ? [{ name, frameMs: head.frameMs, frames: head.frames, classes: head.classes, sample: Array.from(head.values.slice(0, 8)) }]
+                : [];
+            }),
+            modelVersion: s.model?.version ?? "unknown",
+            referenceAvailable: s.model?.reference !== null && s.model?.reference !== undefined,
+            capture: {
+              vocab: s.vocab,
+              blankId: s.model!.tokens.blank,
+              wordBarId: s.model!.tokens.wordBar,
+              words: decoded.words.map((word) => ({
+                index: word.index,
+                text: word.text,
+                tokenIds: word.tokens.map((token) => token.id),
+                confidence: word.confidence,
+              })),
+              frames: decoded.frames.map((frame) => [frame.top1, round(frame.top1LogProb), round(frame.margin)]),
+              reference: s.reference,
+              referenceError: null,
+              referenceDetails: s.referenceDetails,
+              referenceDetailsError: s.referenceDetailsError,
+              referenceNames: s.referenceNames,
+              heads: fullHeads,
+            },
+            calibration,
+          };
+        }
         headSet = headSetFrom((name) => heads.get(name));
         s.trace.addEvent("finalHeads", {
           names: heads.names,
@@ -290,6 +350,7 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
           mistakes,
           corrections: mapAlignedCorrections(ayahs, evidence),
           method,
+          ...(observation ? { observation } : {}),
         },
         Date.now() - s.startedAt,
       );
