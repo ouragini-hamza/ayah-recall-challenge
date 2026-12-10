@@ -104,7 +104,7 @@ const otherWord = [3, 33, 4];
 
 const closed = (heard: number[]) => unitDiffToEvidence([ayah], run(heard), 0);
 const live = (heard: number[], minEnd = 0) =>
-  unitDiffToEvidence([ayah], run(heard), 0, { openEnd: true, minEnd });
+  judgeLive([ayah], run(heard), 0, minEnd);
 const issueWords = (r: ReturnType<typeof closed>) =>
   r.evidence[0]!.issues.filter((i) => i.category !== "omitted").map((i) => i.wordSpan.start);
 const liveHeads = (heard: number[]) => judgeLive([ayah], run(heard), 0);
@@ -143,7 +143,7 @@ describe("a re-read is recognised, not judged again", () => {
     const before = live(said(0, 7));
     const after = live([...said(0, 7), ...said(3, 4)], before.frontier);
     expect(after.frontier).toBeGreaterThanOrEqual(before.frontier);
-    expect(after.reached[0]).toBe(before.reached[0]);
+    expect(after.revealedUntil[0]).toBe(before.revealedUntil[0]);
   });
 });
 
@@ -178,7 +178,7 @@ describe("a different word in the place of the right one", () => {
   it("still ignores one or two stray sounds after the last word", () => {
     const r = live([...said(0, 4), 20, 36]);
     expect(r.blocked).toEqual([]);
-    expect(r.reached[0]).toBe(5);
+    expect(r.revealedUntil[0]).toBe(5);
   });
 });
 
