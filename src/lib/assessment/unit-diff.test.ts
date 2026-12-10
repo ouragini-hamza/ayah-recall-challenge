@@ -163,8 +163,8 @@ describe("unitDiffToEvidence (live, open end)", () => {
   it("judges only what has been recited and does not call the rest omitted", () => {
     const r = live(heardIds);
     expect(r.reached).toEqual([15]);
-    // Only the wrong letter (word 0) is judged live; vowel lengths and short vowels are left to the final readout.
-    expect(r.evidence[0]?.issues.map((i) => i.wordSpan.start)).toEqual([0]);
+    // Complete words with clear phoneme differences are shown live, including short-vowel/length differences.
+    expect(r.evidence[0]?.issues.map((i) => i.wordSpan.start)).toEqual([0, 9, 13]);
     expect(r.evidence[0]?.issues.some((i) => i.category === "omitted")).toBe(false);
   });
 
