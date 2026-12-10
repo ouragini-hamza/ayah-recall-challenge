@@ -8,10 +8,9 @@ import { mapAlignedCorrections, type AlignedAyahEvidence } from "@/lib/assessmen
 import { headSetFrom, judgeFinal } from "@/lib/assessment/final-judge";
 import { applyHints, nextHintWord, type HintedWord } from "@/lib/assessment/hints";
 import { quranLab } from "@/lib/assessment/quranlab";
-import { HeadAccumulator, judgeLive, type LiveJudgement } from "@/lib/assessment/live-judge";
+import { judgeLive, type LiveJudgement } from "@/lib/assessment/live-judge";
 import { downloadJson, LiveTrace } from "@/lib/assessment/live-trace";
 import type { ExpectedAyahUnits, UnitRun, WordRef } from "@/lib/assessment/unit-diff";
-import type { WordScore } from "@/lib/assessment/word-readout";
 import { beepState, primeBeep } from "@/lib/audio/beep";
 import type { Ayah } from "@/lib/quran/types";
 import { LivePassage } from "./live-passage";
@@ -63,17 +62,10 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
     closed: false,
     finishing: false,
     hints: [] as HintedWord[],
-    /** The first held-back word the warning sound was played for. */
-    beepedFor: null as string | null,
-    /** The model's raw output of every chunk of this take, joined, for the calibrated readout. */
-    heads: new HeadAccumulator(),
-    calibration: null as Readonly<Record<string, unknown>> | null,
     judged: null as LiveJudgement | null,
     judgedFor: -1,
     /** How far the learner has got, so reading an earlier passage again does not drag them back. */
     frontier: 0,
-    /** Scores of words said long ago: kept so each update scores only the last words, not the whole take. */
-    scores: new Map<string, WordScore>(),
     /** A record of this take (no audio), for downloading and tuning the judge. */
     trace: new LiveTrace(),
   });
@@ -106,12 +98,9 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
     setHints([]);
     setPhase("starting");
     primeBeep();
-    s.beepedFor = null;
-    s.heads.reset();
     s.judged = null;
     s.judgedFor = -1;
     s.frontier = 0;
-    s.scores.clear();
     try {
       const model = await quranLab.load();
       await quranLab.disableSharing();
@@ -128,7 +117,6 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
         });
       }
       s.model = model;
-      s.calibration = model.calibration ? model.calibration.context(model.defaultContext) : null;
       s.reference = reference;
       s.vocab = Array.from({ length: model.tokens.count }, (_, id) => model.tokens.name(id));
       s.lastTokens = [];
@@ -141,7 +129,7 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
         backend: model.backend,
         ayahs: ayahs.map((a) => a.key),
         promptWords,
-        preset: "general",
+        preset: "strict",
         // What the judge was given, so a take can be judged again offline exactly as it was live.
         vocab: s.vocab,
         reference: s.reference,
@@ -179,11 +167,6 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
             s.lastTokens = decoded.tokens.map((t) => ({ id: t.id, confidence: t.confidence }));
             s.trace.addChunk(chunk, (id) => s.vocab[id] ?? `#${id}`);
             const confirmed = s.lastTokens.slice(0, decoded.settled);
-            s.heads.add(
-              chunk.heads.get("log_probs"),
-              chunk.heads.get("inter1_log_probs"),
-              decoded.frames.length,
-            );
             // Judged again only when more sounds are confirmed: the readout is the costly part.
             if (!s.judged || s.judgedFor !== confirmed.length) {
               const last = decoded.settled > 0 ? decoded.tokens[decoded.settled - 1] : undefined;
@@ -191,10 +174,10 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
                 ayahs,
                 runFor(confirmed),
                 promptWords,
-                s.heads,
-                s.calibration,
+                null,
+                null,
                 last ? last.lastMs : null,
-                s.scores,
+                undefined,
                 s.frontier,
               );
               s.judgedFor = confirmed.length;
