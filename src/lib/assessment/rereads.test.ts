@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Ayah } from "@/lib/quran/types";
 import type { Posteriors } from "./ctc";
-import { HeadAccumulator, judgeLive } from "./live-judge";
+import { judgeLive } from "./live-judge";
 import { unitDiffToEvidence, type UnitRun } from "./unit-diff";
 import { applyWordReadout, DEFAULT_TAU } from "./word-readout";
 
@@ -107,13 +107,7 @@ const live = (heard: number[], minEnd = 0) =>
   unitDiffToEvidence([ayah], run(heard), 0, { openEnd: true, minEnd });
 const issueWords = (r: ReturnType<typeof closed>) =>
   r.evidence[0]!.issues.filter((i) => i.category !== "omitted").map((i) => i.wordSpan.start);
-const liveHeads = (heard: number[]) => {
-  const post = audio(heard, vocab.length);
-  const part = { frames: post.frames, classes: post.classes, frameMs: 40, values: post.values };
-  const acc = new HeadAccumulator();
-  acc.add(part, part, post.frames);
-  return judgeLive([ayah], run(heard), 0, acc, null, post.frames * 40);
-};
+const liveHeads = (heard: number[]) => judgeLive([ayah], run(heard), 0);
 
 describe("a word is judged once, by its first complete reading", () => {
   it("keeps a word right when it is read again and the second reading is wrong", () => {
@@ -189,13 +183,7 @@ describe("a different word in the place of the right one", () => {
 });
 
 describe("the mark for a word read again moves with the learner", () => {
-  const judged = (heard: number[]) => {
-    const post = audio(heard, vocab.length);
-    const part = { frames: post.frames, classes: post.classes, frameMs: 40, values: post.values };
-    const acc = new HeadAccumulator();
-    acc.add(part, part, post.frames);
-    return judgeLive([ayah], run(heard), 0, acc, null, post.frames * 40);
-  };
+  const judged = (heard: number[]) => judgeLive([ayah], run(heard), 0);
 
   it("marks only the word being read now, not the whole stretch", () => {
     expect(judged([...said(0, 7), ...said(3, 4)]).rereading.map((w) => w.wordIndex)).toEqual([4]);
