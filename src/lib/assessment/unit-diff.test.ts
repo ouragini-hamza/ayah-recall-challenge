@@ -296,6 +296,24 @@ describe("faulty word messages", () => {
   });
 });
 
+describe("automatic passage completion", () => {
+  const said = (a: number, b: number) =>
+    units.filter((id, i) => id !== 1 && words[i]! >= a && words[i]! <= b);
+
+  it("recognises a complete attempt at the final word", () => {
+    const out = unitDiffToEvidence([ayah], run(said(0, 18)), 0, { openEnd: true });
+    const last = out.wordsMeta.filter((word) => word.ayahIndex === 0).at(-1)!;
+    expect(out.attempts.flat().find((part) => part.refWord === last.refWord)?.complete).toBe(true);
+  });
+
+  it("does not treat a partial final word as completion", () => {
+    const heard = [...said(0, 17), ...said(18, 18).slice(0, 2)];
+    const out = unitDiffToEvidence([ayah], run(heard), 0, { openEnd: true });
+    const last = out.wordsMeta.filter((word) => word.ayahIndex === 0).at(-1)!;
+    expect(out.attempts.flat().find((part) => part.refWord === last.refWord)?.complete).toBe(false);
+  });
+});
+
 describe("live: a wrong word is held back", () => {
   const said = (a: number, b: number) =>
     units.filter((id, i) => id !== 1 && words[i]! >= a && words[i]! <= b);
