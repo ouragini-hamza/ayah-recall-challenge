@@ -54,6 +54,7 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [view, setView] = useState<LiveView | null>(null);
+  const [heardText, setHeardText] = useState("");
   const [hints, setHints] = useState<HintedWord[]>([]);
   const [sound, setSound] = useState<string | null>(null);
   const state = useRef({
@@ -65,6 +66,7 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
     referenceDetailsError: null as string | null,
     referenceNames: [] as string[],
     lastTokens: [] as Heard[],
+    lastTranscript: "",
     startedAt: 0,
     closed: false,
     finishing: false,
@@ -102,6 +104,7 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
     setError(null);
     setNote(null);
     setView(null);
+    setHeardText("");
     setHints([]);
     setPhase("starting");
     primeBeep();
@@ -131,6 +134,7 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
       s.referenceNames = tajweedReference.names;
       s.vocab = Array.from({ length: model.tokens.count }, (_, id) => model.tokens.name(id));
       s.lastTokens = [];
+      s.lastTranscript = "";
       s.hints = [];
       s.finishing = false;
       s.trace.start({
@@ -179,6 +183,8 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
             if (s.closed) break;
             const decoded = chunk.decoded;
             s.lastTokens = decoded.tokens.map((t) => ({ id: t.id, confidence: t.confidence }));
+            s.lastTranscript = decoded.text;
+            setHeardText(decoded.text);
             s.trace.addChunk(chunk, (id) => s.vocab[id] ?? `#${id}`);
             const confirmed = s.lastTokens.slice(0, decoded.settled);
             // Recompute progress only when the model settles additional sounds.
@@ -261,6 +267,8 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
         const decoded = heads.decoded();
         if (decoded) {
           tokens = decoded.tokens.map((t) => ({ id: t.id, confidence: t.confidence }));
+          s.lastTranscript = decoded.text;
+          setHeardText(decoded.text);
           const round = (value: number) => Math.round(value * 1000) / 1000;
           const fullHeads: RawObservation["capture"]["heads"] = {};
           for (const name of heads.names) {
@@ -362,7 +370,7 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
         {
           status: "completed",
           providerId: "tajweedformer-v4",
-          transcript: "",
+          transcript: s.lastTranscript,
           mistakes,
           corrections: mapAlignedCorrections(ayahs, evidence),
           method,
@@ -448,6 +456,14 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
       </div>
       {view && (
         <>
+          {heardText && (
+            <div className="rounded-xl border border-border bg-muted/40 p-3">
+              <p className="mb-2 text-xs font-semibold text-muted-foreground">ما سمعه النموذج حتى الآن</p>
+              <p lang="ar" dir="rtl" className="font-arabic text-lg leading-loose text-foreground">
+                {heardText}
+              </p>
+            </div>
+          )}
           <LivePassage
             ayahs={ayahs}
             revealedUntil={view.revealedUntil}
