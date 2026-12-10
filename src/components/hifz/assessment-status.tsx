@@ -34,9 +34,9 @@ export function AssessmentStatus({ result }: { result: AssessmentResult | null }
       </p>
       {result.status === "completed" && result.method && (
         <p lang="ar" dir="rtl" className="basis-full text-xs text-muted-foreground">
-          {result.method === "readout"
-            ? "تم التصحيح بطريقة Quran Lab الرسمية (حساسية المبتدئ)."
-            : "تمت مقارنة الأصوات المسموعة بالأصوات المتوقعة."}
+          {result.method === "experimental"
+            ? "هذه إشارات صوتية تجريبية للمراجعة فقط؛ لم تُعتمد كأخطاء مؤكدة."
+            : "لم يصدر حكم آلي موثوق لهذه الجولة؛ عُرضت مخرجات النموذج دون احتساب درجة."}
         </p>
       )}
       {result.status === "completed" && result.transcript && (
