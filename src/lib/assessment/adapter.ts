@@ -34,7 +34,7 @@ export type AssessmentResult =
       /** 0..1 as reported by the provider; never computed locally. */
       accuracy?: number;
       corrections?: PassageCorrections;
-      /** How the faults were found: Quran Lab's word readout, or the plain sound comparison. */
+      /** Experimental candidates always require review; unavailable means no automatic judgement was issued. */
       method?: JudgeMethod;
       /** Raw model output, kept only in the live session (for the optional data download). */
       observation?: RawObservation;
