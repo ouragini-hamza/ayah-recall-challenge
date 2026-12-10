@@ -1,0 +1,52 @@
+name: Quran Lab SDK 4.1.0 upgrade
+
+on:
+  push:
+    branches:
+      - fix/balanced-quranlab-judging
+    paths:
+      - package.json
+      - .github/workflows/quranlab-sdk-upgrade.yml
+
+permissions:
+  contents: write
+
+jobs:
+  lock-and-validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out upgrade branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+
+      - name: Install Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Regenerate Bun lockfile from npm metadata
+        run: bun install --lockfile-only
+
+      - name: Commit the generated lockfile
+        run: |
+          if ! git diff --quiet -- bun.lock; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add bun.lock
+            git commit -m "chore: refresh Bun lockfile for Quran Lab SDK 4.1.0"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
+
+      - name: Install exactly from the refreshed lockfile
+        run: bun install --frozen-lockfile
+
+      - name: Run test suite
+        run: bun run test
+
+      - name: Run lint
+        run: bun run lint
+
+      - name: Build production app
+        run: bun run build
