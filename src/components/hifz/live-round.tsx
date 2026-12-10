@@ -13,7 +13,7 @@ import { downloadJson, LiveTrace } from "@/lib/assessment/live-trace";
 import { loadTajweedReference } from "@/lib/assessment/tajweed-reference";
 import { hasCompletedFinalWord } from "@/lib/assessment/passage-completion";
 import type { ExpectedAyahUnits, UnitRun, WordRef } from "@/lib/assessment/unit-diff";
-import { beepState, primeBeep } from "@/lib/audio/beep";
+import { beepState, playBeep, primeBeep } from "@/lib/audio/beep";
 import type { Ayah } from "@/lib/quran/types";
 import { LivePassage } from "./live-passage";
 
@@ -384,15 +384,13 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
             hinted={hints}
           />
           <p className="text-xs text-muted-foreground">
-            سُمع {view.heard} صوتًا، تأكّد منها {view.confirmed}. تظهر الكلمة الصحيحة بعد التأكد من
-            نطقها. الكلمة التي تنطقها خطأ لا تظهر: يبقى مكانها فارغًا بخط أحمر مع تنبيه صوتي، ولا
-            تستطيع المواصلة إلا بقراءة الكلمة التي بعدها صحيحة، فتظهر عندها حمراء. مرّر المؤشر على
-            الكلمة الحمراء لرؤية الصواب وما سُمع منك. الكلمات التي كشفتَها بالمساعدة عليها خط ذهبي
-            متقطع. الكلمات التي تعيد قراءتها من الخلف تظهر بلون بني فاتح ولا يعاد الحكم عليها.
+            سُمع {view.heard} صوتًا، تأكّد منها {view.confirmed}. الكلمات الظاهرة توضّح تقدّم
+            القراءة فقط، ولا تعني أن النطق صحيح أو خاطئ. لا يوجد حاليًا حكم آلي مباشر على الأخطاء؛
+            سيُعرض بعد الإنهاء ما أمكن تحليله مع تمييز النتائج التي تحتاج إلى مراجعة. الكلمات التي
+            كشفتَها بالمساعدة عليها خط ذهبي متقطع، والكلمات التي تعيد قراءتها من الخلف تظهر بلون بني فاتح.
           </p>
           <p className="text-xs text-muted-foreground">
-            طريقة الحكم الآن:{" "}
-            "عرض تقدّم القراءة فقط؛ لم تُفعّل بعد أحكام الأخطاء الآلية غير المتحقّق منها."
+            عرض الجولة: تقدّم القراءة فقط؛ لم تُفعّل بعد أحكام الأخطاء الآلية غير المتحقّق منها.
           </p>
         </>
       )}
