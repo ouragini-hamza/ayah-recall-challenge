@@ -1,61 +1,30 @@
-import type { TajweedModel } from "@quran-lab/tajweedformer";
+import type {
+  TajweedModel,
+  TajweedReferenceCrossAyah,
+  TajweedReferenceForm,
+  TajweedReferenceWord,
+} from "@quran-lab/tajweedformer";
 import type { Ayah } from "@/lib/quran/types";
 
-/** Public Quran Lab 4.1 reference records. Kept as data; no rule is inferred from a head alone. */
-export interface TajweedReferenceForm {
-  start: "ibtida" | "wasl";
-  end: "waqf" | "wasl";
-  mode: "plain" | "sukun" | "rawm" | "ishmam";
-  crossAyah: boolean;
-  wajh: string | null;
-  units: number[];
-}
-
-export interface TajweedReferenceWord {
-  index: number;
-  offset: number;
-  units: number[];
-  flags: {
-    geminate: boolean;
-    qalqalahSite: boolean;
-    qalqalah: number;
-    ghunna: number;
-    tafkheem: number;
-  }[];
-  madd: {
-    unit: number;
-    maddClass: "fixed2" | "muttasil" | "free" | "lazim" | "consonant_length";
-    kind: "fixed" | "free";
-    allowed: number[];
-    accepted: number[];
-    canonical: number;
-    maddLetter: boolean;
-  }[];
-  forms: TajweedReferenceForm[];
-  stoppableAfter: boolean;
-}
+/** Public Quran Lab 4.1 reference records, using the SDK's canonical types. */
+export type {
+  TajweedReferenceCrossAyah,
+  TajweedReferenceForm,
+  TajweedReferenceWord,
+};
 
 export interface TajweedReferenceSnapshot {
   ayahKey: string;
   referenceText: string;
   words: TajweedReferenceWord[];
-  crossAyah: { previous: TajweedReferenceForm[]; next: TajweedReferenceForm[] } | null;
-}
-
-interface ExtendedReference {
-  words?: (surah: number, ayah: number) => Promise<TajweedReferenceWord[]>;
-  crossAyah?: (surah: number, ayah: number) => Promise<{
-    previous: TajweedReferenceForm[];
-    next: TajweedReferenceForm[];
-  }>;
-  names?: () => Promise<string[]>;
+  crossAyah: TajweedReferenceCrossAyah | null;
 }
 
 export async function loadTajweedReference(
   model: TajweedModel,
   ayahs: readonly Ayah[],
 ): Promise<{ records: TajweedReferenceSnapshot[] | null; names: string[]; error: string | null }> {
-  const reference = model.reference as (typeof model.reference & ExtendedReference) | null;
+  const reference = model.reference;
   if (!reference || typeof reference.words !== "function") {
     return {
       records: null,
@@ -65,14 +34,13 @@ export async function loadTajweedReference(
   }
 
   try {
-    const names = typeof reference.names === "function" ? await reference.names() : [];
+    // SDK 4.1 stores the ~1 MB reference pack separately; fetch it before words()/crossAyah()/names().
+    await reference.fetch();
+    const names = await reference.names();
     const records: TajweedReferenceSnapshot[] = [];
     for (const ayah of ayahs) {
       const words = await reference.words(ayah.surahNumber, ayah.ayahNumber);
-      const crossAyah =
-        typeof reference.crossAyah === "function"
-          ? await reference.crossAyah(ayah.surahNumber, ayah.ayahNumber)
-          : null;
+      const crossAyah = await reference.crossAyah(ayah.surahNumber, ayah.ayahNumber);
       records.push({
         ayahKey: ayah.key,
         referenceText: ayah.text,
