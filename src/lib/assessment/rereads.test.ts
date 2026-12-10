@@ -154,16 +154,17 @@ describe("a re-read is recognised, not judged again", () => {
 });
 
 describe("a different word in the place of the right one", () => {
-  it("is a wrong word, not noise: it is held back live", () => {
+  it("does not issue an uncalibrated live verdict for a different word", () => {
     const r = live([...said(0, 2), ...otherWord]);
-    expect(r.blocked).toEqual([{ ayahIndex: 0, wordIndex: 3 }]);
-    expect(r.revealedUntil[0]).toBe(3);
+    expect(r.blocked).toEqual([]);
+    expect(r.evidence[0]!.issues).toEqual([]);
   });
 
-  it("is also held back when judged with the calibrated readout", () => {
+  it("keeps the same progress-only policy when full heads are present", () => {
     const r = liveHeads([...said(0, 2), ...otherWord]);
-    expect(r.method).toBe("readout");
-    expect(r.blocked).toEqual([{ ayahIndex: 0, wordIndex: 3 }]);
+    expect(r.method).toBe("unavailable");
+    expect(r.blocked).toEqual([]);
+    expect(r.evidence[0]!.issues).toEqual([]);
   });
 
   it("is flagged in the final judgement even where the readout alone would not", () => {
@@ -221,25 +222,29 @@ describe("a wrong word that is read again right", () => {
     r.evidence[0]!.issues.map((i) => i.wordSpan.start);
   const held = [{ ayahIndex: 0, wordIndex: 6 }];
 
-  it("is held back while the learner has not read it again", () => {
+  it("does not mark a word wrong live before vector-verified judging exists", () => {
     const r = liveHeads([...said(0, 5), ...wrong6]);
-    expect(r.blocked).toEqual(held);
+    expect(r.method).toBe("unavailable");
+    expect(r.blocked).toEqual([]);
+    expect(issues(r)).toEqual([]);
   });
 
-  it("is shown red, and no longer holds the learner back, once read again right", () => {
+  it("keeps the progress-only policy after a correct reread", () => {
     const r = liveHeads([...said(0, 5), ...wrong6, ...said(6, 6)]);
-    expect(issues(r)).toContain(6);
+    expect(issues(r)).toEqual([]);
     expect(r.blocked).toEqual([]);
     expect(r.revealedUntil[0]).toBeGreaterThan(6);
   });
 
-  it("is still held back when it is read again wrongly", () => {
+  it("does not block a second wrong reading", () => {
     const r = liveHeads([...said(0, 5), ...wrong6, ...wrong6]);
-    expect(r.blocked).toEqual(held);
+    expect(r.blocked).toEqual([]);
+    expect(issues(r)).toEqual([]);
   });
 
-  it("is still held back while the second reading is only half said", () => {
+  it("does not block a partial reread", () => {
     const r = liveHeads([...said(0, 5), ...wrong6, ...said(6, 6).slice(0, 3)]);
-    expect(r.blocked).toEqual(held);
+    expect(r.blocked).toEqual([]);
+    expect(issues(r)).toEqual([]);
   });
 });
