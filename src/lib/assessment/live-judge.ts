@@ -14,20 +14,12 @@ import {
   type UnitRun,
   type WordMeta,
   type WordRef,
+  type AttemptPart,
 } from "./unit-diff";
-import {
-  applyWordReadout,
-  readCalibration,
-  type HeadSet,
-  type Preset,
-  type WordScore,
-} from "./word-readout";
+import type { HeadSet, WordScore } from "./word-readout";
 
 /** Live and final judging use the same threshold, so a word is not wrong in one and right in the other. */
 export const LIVE_PRESET: Preset = "general";
-/** Frames kept past the last settled sound, as context for the last word. */
-const TAIL_FRAMES = 8;
-
 export interface HeadChunk {
   frames: number;
   classes: number;
@@ -166,6 +158,7 @@ export function judgeLive(
     frontier: base.frontier,
     method: "unavailable",
     wordsMeta: base.wordsMeta,
+    attempts: base.attempts,
     faulty: [],
   };
 }
