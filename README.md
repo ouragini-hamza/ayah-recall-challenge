@@ -91,7 +91,7 @@ The app uses Quran Lab's official `@quran-lab/tajweedformer` SDK as its only spe
 
 ### SDK version
 
-The npm dependency remains pinned to `4.0.2` until a controlled upgrade to `4.1.0` can regenerate and verify the lockfile and run the model self-test. Never infer the model version from the npm version: display the exact `model.version` returned at runtime.
+The npm dependency is pinned to `4.1.0`. The Bun lockfile is regenerated from this exact package version by the branch's lock-refresh workflow; do not hand-edit package integrity hashes. SDK 4.1 adds the whole Quran Lab reference pack: call `model.reference.fetch()` before reading `words()`, `crossAyah()`, or `names()`. The pack is about 1 MB and is fetched once per install. Never infer the model version from the npm version: display the exact `model.version` returned at runtime.
 
 ### Configure the web key
 
