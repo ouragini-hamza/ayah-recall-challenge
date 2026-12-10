@@ -180,10 +180,6 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
                 ayahs,
                 runFor(confirmed),
                 promptWords,
-                null,
-                null,
-                last ? last.lastMs : null,
-                undefined,
                 s.frontier,
               );
               s.judgedFor = confirmed.length;
