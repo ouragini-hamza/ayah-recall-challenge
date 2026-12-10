@@ -24,8 +24,12 @@ const part = (refWord: number, complete: boolean): AttemptPart => ({
 
 describe("hasCompletedFinalWord", () => {
   it("waits until the final target word has a complete attempt", () => {
-    expect(hasCompletedFinalWord(0, [word(0), word(1)], [[part(0, true), part(1, false)]])).toBe(false);
-    expect(hasCompletedFinalWord(0, [word(0), word(1)], [[part(0, true), part(1, true)]])).toBe(true);
+    expect(hasCompletedFinalWord(0, [word(0), word(1)], [[part(0, true), part(1, false)]])).toBe(
+      false,
+    );
+    expect(hasCompletedFinalWord(0, [word(0), word(1)], [[part(0, true), part(1, true)]])).toBe(
+      true,
+    );
   });
 
   it("does not finish when the final target word was omitted or is absent", () => {

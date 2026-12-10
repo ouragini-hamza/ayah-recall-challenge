@@ -360,7 +360,9 @@ export function unitDiffToEvidence(
   const attemptOf = new Map<string, number>();
   /** In how many attempts each word was touched. */
   const attemptsAt = new Map<string, number>();
-  const attemptParts: Map<string, { units: number[]; said: boolean; heardUnits: number }>[] = [new Map()];
+  const attemptParts: Map<string, { units: number[]; said: boolean; heardUnits: number }>[] = [
+    new Map(),
+  ];
   const flushInsertions = (target: ExpectedUnit) => {
     for (const ins of pendingInsertions.splice(0)) {
       const f = findings.get(keyOf(target));

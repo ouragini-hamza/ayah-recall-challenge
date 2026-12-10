@@ -25,33 +25,39 @@ describe("loadTajweedReference", () => {
   it("copies the official unit flags, madd and reading forms", async () => {
     const reference = {
       fetch: vi.fn().mockResolvedValue(undefined),
-      words: vi.fn().mockResolvedValue([{
-        index: 0,
-        offset: 0,
-        units: [3, 4],
-        flags: [
-          { geminate: true, qalqalahSite: false, qalqalah: 0, ghunna: 2, tafkheem: 0 },
-          { geminate: false, qalqalahSite: true, qalqalah: 1, ghunna: 0, tafkheem: 1 },
-        ],
-        madd: [{
-          unit: 1,
-          maddClass: "muttasil",
-          kind: "fixed",
-          allowed: [4, 5],
-          accepted: [4],
-          canonical: 4,
-          maddLetter: true,
-        }],
-        forms: [{
-          start: "ibtida",
-          end: "waqf",
-          mode: "sukun",
-          crossAyah: false,
-          wajh: null,
+      words: vi.fn().mockResolvedValue([
+        {
+          index: 0,
+          offset: 0,
           units: [3, 4],
-        }],
-        stoppableAfter: true,
-      }]),
+          flags: [
+            { geminate: true, qalqalahSite: false, qalqalah: 0, ghunna: 2, tafkheem: 0 },
+            { geminate: false, qalqalahSite: true, qalqalah: 1, ghunna: 0, tafkheem: 1 },
+          ],
+          madd: [
+            {
+              unit: 1,
+              maddClass: "muttasil",
+              kind: "fixed",
+              allowed: [4, 5],
+              accepted: [4],
+              canonical: 4,
+              maddLetter: true,
+            },
+          ],
+          forms: [
+            {
+              start: "ibtida",
+              end: "waqf",
+              mode: "sukun",
+              crossAyah: false,
+              wajh: null,
+              units: [3, 4],
+            },
+          ],
+          stoppableAfter: true,
+        },
+      ]),
       crossAyah: vi.fn().mockResolvedValue({ previous: [], next: [] }),
       names: vi.fn().mockResolvedValue(["hafs"]),
     };

@@ -69,15 +69,19 @@ export function readCalibration(
   preset: Preset,
 ): { tau: number; floor: number; fusion: Fusion } | null {
   if (!data) return null;
-  const fusionData = data["fusion"] as {
-    a?: { cons_sub?: number; cons_del?: number; default?: number };
-    clip?: unknown;
-  } | undefined;
-  const word = data["word"] as {
-    status?: string;
-    floor?: number;
-    presets?: Record<string, { tau?: number }>;
-  } | undefined;
+  const fusionData = data["fusion"] as
+    | {
+        a?: { cons_sub?: number; cons_del?: number; default?: number };
+        clip?: unknown;
+      }
+    | undefined;
+  const word = data["word"] as
+    | {
+        status?: string;
+        floor?: number;
+        presets?: Record<string, { tau?: number }>;
+      }
+    | undefined;
   const validWeight = (value: unknown): value is number =>
     typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1;
   const a = fusionData?.a;
@@ -86,14 +90,24 @@ export function readCalibration(
   const candidateClip = fusionData?.clip;
   if (
     word?.status !== "validated" ||
-    typeof candidateTau !== "number" || !Number.isFinite(candidateTau) || candidateTau <= 0 ||
-    typeof floor !== "number" || !Number.isFinite(floor) || floor <= 0 ||
-    !validWeight(a?.cons_sub) || !validWeight(a?.cons_del) || !validWeight(a?.default) ||
-    !Array.isArray(candidateClip) || candidateClip.length !== 2 ||
-    typeof candidateClip[0] !== "number" || typeof candidateClip[1] !== "number" ||
-    !Number.isFinite(candidateClip[0]) || !Number.isFinite(candidateClip[1]) ||
+    typeof candidateTau !== "number" ||
+    !Number.isFinite(candidateTau) ||
+    candidateTau <= 0 ||
+    typeof floor !== "number" ||
+    !Number.isFinite(floor) ||
+    floor <= 0 ||
+    !validWeight(a?.cons_sub) ||
+    !validWeight(a?.cons_del) ||
+    !validWeight(a?.default) ||
+    !Array.isArray(candidateClip) ||
+    candidateClip.length !== 2 ||
+    typeof candidateClip[0] !== "number" ||
+    typeof candidateClip[1] !== "number" ||
+    !Number.isFinite(candidateClip[0]) ||
+    !Number.isFinite(candidateClip[1]) ||
     candidateClip[0] >= candidateClip[1]
-  ) return null;
+  )
+    return null;
   return {
     tau: candidateTau,
     floor,
@@ -283,7 +297,12 @@ export function applyWordReadout(
   if (parts.length === 0) return null;
   const al = alphabetFrom(run.vocab, run.blankId, run.wordBarId);
   const partKeys = parts.map((part) => `${part.ayahIndex}:${part.refWord}`);
-  const scored = scoreWords(heads, al, parts.map((part) => part.ids), options.fusion);
+  const scored = scoreWords(
+    heads,
+    al,
+    parts.map((part) => part.ids),
+    options.fusion,
+  );
   if (!scored) return null;
   const lastPart = new Map<string, number>();
   partKeys.forEach((key, k) => lastPart.set(key, k));
@@ -305,7 +324,8 @@ export function applyWordReadout(
     if (firstComplete < 0) continue;
     const result = scored[firstComplete]!;
     const flaggedBy =
-      meta.status === "recited" && result.best &&
+      meta.status === "recited" &&
+      result.best &&
       result.score >= Math.max(options.tau, options.floor ?? Number.NEGATIVE_INFINITY);
     const heardNames = result.best ? heardForm(meta, result.best, name) : [];
     // The readout looks for one wrong sound. A word said wrongly in full (its sounds heard as other sounds) is

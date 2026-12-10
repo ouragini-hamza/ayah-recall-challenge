@@ -6,6 +6,7 @@ PRODUCT GOAL
 A learner selects a Quran memorization range, chooses how many rounds/tests to take and how many ayahs to recite per round. The app randomly selects a starting ayah inside that range, shows only a short opening prompt from that ayah (not the full continuation), and asks the learner to recite from memory for the configured number of ayahs. Repeat for the configured number of rounds. Show a clear results report at the end.
 
 CORE USER FLOW
+
 1. Dashboard / setup screen:
    - Select range by Juz start/end (e.g. Juz 1 through Juz 2), with an alternative Surah + ayah range selector.
    - Configure number of tests/rounds (default 5; sensible range 1–20).
@@ -31,6 +32,7 @@ CORE USER FLOW
    - Provide a clear history screen and ability to delete an individual session / clear history.
 
 QURAN DATA
+
 - Use a reliable Quran text source/API and include a robust loading/error state. Prefer a public Quran API with Arabic Uthmani text and verse metadata. Do not hardcode fabricated Quran verses. Keep Quran data access isolated in a service module.
 - Model ayahs with surah number/name, ayah number, juz number, Arabic text, and a stable key.
 - Support Juz range selection accurately. If exact Juz metadata is unavailable from the chosen API, disclose the limitation and offer Surah/ayah range selection rather than pretending Juz boundaries are accurate.
@@ -39,6 +41,7 @@ QURAN DATA
 - Add source attribution for Quran text in an unobtrusive About/Data Sources section.
 
 DESIGN
+
 - Premium, calm Islamic learning aesthetic: deep emerald/forest green, warm ivory, subtle gold accents, elegant Arabic typography, generous spacing, restrained geometric motifs. Avoid clutter and avoid making it look like a generic admin dashboard.
 - Mobile-first and fully responsive, accessible controls, high contrast, keyboard support.
 - Use Arabic RTL for Quran text and support English UI initially; organize strings so Arabic/French UI can be added later.
@@ -47,6 +50,7 @@ DESIGN
 - Include onboarding/help text explaining how the examination works and the current limitation that live Quran-aware AI correction requires a connected speech assessment provider.
 
 TECHNICAL
+
 - Use the default Lovable stack (React + TypeScript + Tailwind + shadcn/ui). Keep components modular and strongly typed.
 - No paid API keys or external secrets should be assumed. Do not request credentials.
 - Implement functional setup, range validation, random selection, recording capture/playback, manual self-assessment, results, and local history. Handle browser microphone denial and unsupported browsers gracefully.
@@ -73,7 +77,6 @@ cd <repository-name>
 npm i
 npm run dev
 ```
-
 
 ## Quran Lab — TajweedFormer V4
 
@@ -103,4 +106,3 @@ The npm dependency is pinned to `4.1.0`. The Bun lockfile is regenerated from th
 ### Licence and safety
 
 Follow Quran Lab's model licence: do not paywall model-powered features, train another model on TajweedFormer outputs, or present automated feedback as an authoritative religious ruling. Treat uncertain results as review prompts and verify them with a qualified teacher.
-

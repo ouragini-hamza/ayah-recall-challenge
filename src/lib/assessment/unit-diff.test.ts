@@ -310,7 +310,9 @@ describe("automatic passage completion", () => {
     const heard = [...said(0, 17), ...said(18, 18).slice(0, 2)];
     const out = unitDiffToEvidence([ayah], run(heard), 0, { openEnd: true });
     const last = out.wordsMeta.filter((word) => word.ayahIndex === 0).at(-1)!;
-    expect(out.attempts.flat().find((part) => part.refWord === last.refWord)?.complete).not.toBe(true);
+    expect(out.attempts.flat().find((part) => part.refWord === last.refWord)?.complete).not.toBe(
+      true,
+    );
   });
 
   it("does not treat a final word with an omitted internal sound as complete", () => {

@@ -83,15 +83,27 @@ describe("readCalibration", () => {
   });
 
   it("refuses unvalidated or malformed calibration instead of falling back", () => {
-    expect(readCalibration({ ...valid, word: { ...valid.word, status: "experimental" } }, "strict")).toBeNull();
-    expect(readCalibration({
-      ...valid,
-      fusion: { a: { cons_sub: Number.NaN, cons_del: -4, default: 9 }, clip: [30, -30] },
-    }, "strict")).toBeNull();
-    expect(readCalibration({
-      ...valid,
-      word: { ...valid.word, presets: { strict: { tau: Number.POSITIVE_INFINITY } } },
-    }, "strict")).toBeNull();
+    expect(
+      readCalibration({ ...valid, word: { ...valid.word, status: "experimental" } }, "strict"),
+    ).toBeNull();
+    expect(
+      readCalibration(
+        {
+          ...valid,
+          fusion: { a: { cons_sub: Number.NaN, cons_del: -4, default: 9 }, clip: [30, -30] },
+        },
+        "strict",
+      ),
+    ).toBeNull();
+    expect(
+      readCalibration(
+        {
+          ...valid,
+          word: { ...valid.word, presets: { strict: { tau: Number.POSITIVE_INFINITY } } },
+        },
+        "strict",
+      ),
+    ).toBeNull();
   });
 });
 

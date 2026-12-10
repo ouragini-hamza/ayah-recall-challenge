@@ -1,4 +1,5 @@
 <!-- LOVABLE:BEGIN -->
+
 > [!IMPORTANT]
 > This project is connected to [Lovable](https://lovable.dev). Avoid rewriting
 > published git history — force pushing, or rebasing/amending/squashing commits
@@ -7,9 +8,11 @@
 >
 > Commits you push to the connected branch sync back to Lovable and show up in
 > the editor, so keep the branch in a working state.
+
 <!-- LOVABLE:END -->
 
 ## Architecture rules
+
 - All Quran text/metadata network access lives in `src/lib/quran/service.ts`; UI never calls the Quran API directly — keeps the text source swappable.
 - Range math, validation and random passage selection are pure functions in `src/lib/exam/` with tests in `exam-logic.test.ts` — run them after changing selection rules.
 - Recitation scoring goes only through `src/lib/assessment/adapter.ts`; never fabricate transcripts, mistakes or scores in the UI — a real provider must implement `RecitationAssessmentProvider` (call it via a server function if it needs keys).
@@ -30,7 +33,6 @@
 - Correction mapping lives in `corrections.ts`: accept only provider-aligned evidence for the locked ayah keys and exact source text, revalidate spans before rendering, and fail ambiguous/invalid evidence to Needs review rather than invent judgments.
 - One mistake type for the learner: when reliable evidence exists, show the faulty word with Expected/Recited details. Do not present probabilistic model head activation as a religious ruling.
 - Diagnostic traces contain no audio. Live traces retain decoded token/frame summaries, all-head metadata and the Tajweed reference snapshot; optional post-round captures may include complete model head arrays for local debugging. Do not persist those raw captures in history.
-
 
 - Never infer the model version from the npm SDK version. Display the exact `model.version` returned at runtime. The project pins web SDK 4.1.0; keep `package.json` and `bun.lock` in sync by running `bun install`, never by inventing or copying package integrity hashes.
 - A web key is public by design but origin-restricted. Read it only from `VITE_QURANLAB_KEY`; configure it in local `.env.local` or the hosting platform's environment settings. Never commit a desktop key or use one in the browser.

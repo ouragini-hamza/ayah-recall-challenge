@@ -184,12 +184,7 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
             // Recompute progress only when the model settles additional sounds.
             if (!s.judged || s.judgedFor !== confirmed.length) {
               const last = decoded.settled > 0 ? decoded.tokens[decoded.settled - 1] : undefined;
-              s.judged = judgeLive(
-                ayahs,
-                runFor(confirmed),
-                promptWords,
-                s.frontier,
-              );
+              s.judged = judgeLive(ayahs, runFor(confirmed), promptWords, s.frontier);
               s.judgedFor = confirmed.length;
               s.trace.addVerdict({
                 settled: confirmed.length,
@@ -280,7 +275,10 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
             }
           }
           const calibration = s.model?.calibration
-            ? { context: s.model.defaultContext, data: s.model.calibration.context(s.model.defaultContext) }
+            ? {
+                context: s.model.defaultContext,
+                data: s.model.calibration.context(s.model.defaultContext),
+              }
             : null;
           observation = {
             text: decoded.text,
@@ -290,7 +288,15 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
             heads: heads.names.flatMap((name) => {
               const head = heads.get(name);
               return head
-                ? [{ name, frameMs: head.frameMs, frames: head.frames, classes: head.classes, sample: Array.from(head.values.slice(0, 8)) }]
+                ? [
+                    {
+                      name,
+                      frameMs: head.frameMs,
+                      frames: head.frames,
+                      classes: head.classes,
+                      sample: Array.from(head.values.slice(0, 8)),
+                    },
+                  ]
                 : [];
             }),
             modelVersion: s.model?.version ?? "unknown",
@@ -305,7 +311,11 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
                 tokenIds: word.tokens.map((token) => token.id),
                 confidence: word.confidence,
               })),
-              frames: decoded.frames.map((frame) => [frame.top1, round(frame.top1LogProb), round(frame.margin)]),
+              frames: decoded.frames.map((frame) => [
+                frame.top1,
+                round(frame.top1LogProb),
+                round(frame.margin),
+              ]),
               reference: s.reference,
               referenceError: null,
               referenceDetails: s.referenceDetails,
@@ -321,14 +331,20 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
           names: heads.names,
           heads: heads.names.flatMap((name) => {
             const head = heads.get(name);
-            return head ? [{ name, frameMs: head.frameMs, frames: head.frames, classes: head.classes }] : [];
+            return head
+              ? [{ name, frameMs: head.frameMs, frames: head.frames, classes: head.classes }]
+              : [];
           }),
         });
         // The SDK can count the selected range without trying to rediscover it.
         // Its report API accepts one surah at a time; do not guess across surah boundaries.
         const firstAyah = ayahs[0];
         const lastAyah = ayahs[ayahs.length - 1];
-        if (firstAyah && lastAyah && ayahs.every((ayah) => ayah.surahNumber === firstAyah.surahNumber)) {
+        if (
+          firstAyah &&
+          lastAyah &&
+          ayahs.every((ayah) => ayah.surahNumber === firstAyah.surahNumber)
+        ) {
           session.reportRecited(firstAyah.surahNumber, firstAyah.ayahNumber, lastAyah.ayahNumber);
         }
       } catch (e) {
@@ -444,7 +460,8 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
             سُمع {view.heard} صوتًا، تأكّد منها {view.confirmed}. الكلمات الظاهرة توضّح تقدّم
             القراءة فقط، ولا تعني أن النطق صحيح أو خاطئ. لا يوجد حاليًا حكم آلي مباشر على الأخطاء؛
             سيُعرض بعد الإنهاء ما أمكن تحليله مع تمييز النتائج التي تحتاج إلى مراجعة. الكلمات التي
-            كشفتَها بالمساعدة عليها خط ذهبي متقطع، والكلمات التي تعيد قراءتها من الخلف تظهر بلون بني فاتح.
+            كشفتَها بالمساعدة عليها خط ذهبي متقطع، والكلمات التي تعيد قراءتها من الخلف تظهر بلون بني
+            فاتح.
           </p>
           <p className="text-xs text-muted-foreground">
             عرض الجولة: تقدّم القراءة فقط؛ لم تُفعّل بعد أحكام الأخطاء الآلية غير المتحقّق منها.

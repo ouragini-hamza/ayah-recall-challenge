@@ -103,8 +103,7 @@ const slip = (a: number) => said(a, a).map((id, k) => (k === 0 ? 3 : id)); // fi
 const otherWord = [3, 33, 4];
 
 const closed = (heard: number[]) => unitDiffToEvidence([ayah], run(heard), 0);
-const live = (heard: number[], minEnd = 0) =>
-  judgeLive([ayah], run(heard), 0, minEnd);
+const live = (heard: number[], minEnd = 0) => judgeLive([ayah], run(heard), 0, minEnd);
 const issueWords = (r: ReturnType<typeof closed>) =>
   r.evidence[0]!.issues.filter((i) => i.category !== "omitted").map((i) => i.wordSpan.start);
 const liveHeads = (heard: number[]) => judgeLive([ayah], run(heard), 0);

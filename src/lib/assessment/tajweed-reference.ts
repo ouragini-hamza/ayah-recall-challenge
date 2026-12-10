@@ -7,11 +7,7 @@ import type {
 import type { Ayah } from "@/lib/quran/types";
 
 /** Public Quran Lab 4.1 reference records, using the SDK's canonical types. */
-export type {
-  TajweedReferenceCrossAyah,
-  TajweedReferenceForm,
-  TajweedReferenceWord,
-};
+export type { TajweedReferenceCrossAyah, TajweedReferenceForm, TajweedReferenceWord };
 
 export interface TajweedReferenceSnapshot {
   ayahKey: string;
@@ -70,7 +66,10 @@ export async function loadTajweedReference(
     return {
       records: null,
       names: [],
-      error: error instanceof Error ? `${error.name}: ${error.message}`.slice(0, 240) : String(error).slice(0, 240),
+      error:
+        error instanceof Error
+          ? `${error.name}: ${error.message}`.slice(0, 240)
+          : String(error).slice(0, 240),
     };
   }
 }

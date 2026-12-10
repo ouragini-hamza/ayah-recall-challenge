@@ -16,9 +16,7 @@ export function hasCompletedFinalWord(
   return attempts.some((attempt) =>
     attempt.some(
       (part) =>
-        part.ayahIndex === finalAyahIndex &&
-        part.refWord === finalWord.refWord &&
-        part.complete,
+        part.ayahIndex === finalAyahIndex && part.refWord === finalWord.refWord && part.complete,
     ),
   );
 }
