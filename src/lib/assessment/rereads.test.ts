@@ -161,7 +161,7 @@ describe("a different word in the place of the right one", () => {
     const r = liveHeads([...said(0, 2), ...otherWord]);
     expect(r.method).toBe("provisional");
     expect(r.blocked).toEqual([]);
-    expect(issues(r)).toContain(3);
+    expect(r.evidence[0]!.issues.map((issue) => issue.wordSpan.start)).toContain(3);
   });
 
   it("is flagged in the final judgement even where the readout alone would not", () => {
