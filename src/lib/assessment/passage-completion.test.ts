@@ -18,6 +18,7 @@ const part = (refWord: number, complete: boolean): AttemptPart => ({
   ayahIndex: 0,
   refWord,
   ids: [2, 3],
+  heardUnits: complete ? 2 : 1,
   complete,
 });
 
