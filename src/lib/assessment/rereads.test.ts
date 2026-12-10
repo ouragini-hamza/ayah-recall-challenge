@@ -147,17 +147,19 @@ describe("a re-read is recognised, not judged again", () => {
 });
 
 describe("a different word in the place of the right one", () => {
-  it("does not issue an uncalibrated live verdict for a different word", () => {
+  it("shows a provisional live mark for a clearly different word", () => {
     const r = live([...said(0, 2), ...otherWord]);
+    expect(r.method).toBe("provisional");
     expect(r.blocked).toEqual([]);
-    expect(r.evidence[0]!.issues).toEqual([]);
+    expect(issues(r)).toContain(3);
+    expect(r.evidence[0]!.issues.find((issue) => issue.wordSpan.start === 3)?.reviewNeeded).toBe(true);
   });
 
-  it("keeps the same progress-only policy when full heads are present", () => {
+  it("keeps provisional live marks when the full-head path is used", () => {
     const r = liveHeads([...said(0, 2), ...otherWord]);
-    expect(r.method).toBe("unavailable");
+    expect(r.method).toBe("provisional");
     expect(r.blocked).toEqual([]);
-    expect(r.evidence[0]!.issues).toEqual([]);
+    expect(issues(r)).toContain(3);
   });
 
   it("is flagged in the final judgement even where the readout alone would not", () => {
@@ -209,29 +211,30 @@ describe("a wrong word that is read again right", () => {
     r.evidence[0]!.issues.map((i) => i.wordSpan.start);
   const held = [{ ayahIndex: 0, wordIndex: 6 }];
 
-  it("does not mark a word wrong live before vector-verified judging exists", () => {
+  it("shows a provisional mark after a complete wrong-word attempt", () => {
     const r = liveHeads([...said(0, 5), ...wrong6]);
-    expect(r.method).toBe("unavailable");
+    expect(r.method).toBe("provisional");
     expect(r.blocked).toEqual([]);
-    expect(issues(r)).toEqual([]);
+    expect(issues(r)).toContain(6);
+    expect(r.evidence[0]!.issues.find((issue) => issue.wordSpan.start === 6)?.reviewNeeded).toBe(true);
   });
 
-  it("keeps the progress-only policy after a correct reread", () => {
+  it("keeps the first complete wrong attempt marked after a correct reread", () => {
     const r = liveHeads([...said(0, 5), ...wrong6, ...said(6, 6)]);
-    expect(issues(r)).toEqual([]);
+    expect(issues(r)).toContain(6);
     expect(r.blocked).toEqual([]);
     expect(r.revealedUntil[0]).toBeGreaterThan(6);
   });
 
-  it("does not block a second wrong reading", () => {
+  it("keeps the provisional mark without blocking a repeated wrong reading", () => {
     const r = liveHeads([...said(0, 5), ...wrong6, ...wrong6]);
     expect(r.blocked).toEqual([]);
-    expect(issues(r)).toEqual([]);
+    expect(issues(r)).toContain(6);
   });
 
-  it("does not block a partial reread", () => {
+  it("keeps the provisional mark during a partial reread", () => {
     const r = liveHeads([...said(0, 5), ...wrong6, ...said(6, 6).slice(0, 3)]);
     expect(r.blocked).toEqual([]);
-    expect(issues(r)).toEqual([]);
+    expect(issues(r)).toContain(6);
   });
 });
