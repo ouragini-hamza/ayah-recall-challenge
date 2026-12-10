@@ -46,8 +46,7 @@ jobs:
       - name: Format files changed on this branch
         run: |
           git fetch origin main
-          files="$(git diff --name-only origin/main...HEAD | grep -E '\\.(ts|tsx|js|jsx|json|md|yml)
- || true)"
+          files="$(git diff --name-only origin/main...HEAD | grep -E '[.](ts|tsx|js|jsx|json|md|yml)$' || true)"
           if [ -n "$files" ]; then
             printf '%s\\n' "$files" | xargs bunx prettier --write
           fi
@@ -67,8 +66,7 @@ jobs:
 
       - name: Lint changed TypeScript files
         run: |
-          files="$(git diff --name-only origin/main...HEAD | grep -E '\\.(ts|tsx)
- || true)"
+          files="$(git diff --name-only origin/main...HEAD | grep -E '[.](ts|tsx)$' || true)"
           if [ -n "$files" ]; then
             printf '%s\\n' "$files" | xargs bunx eslint
           fi
