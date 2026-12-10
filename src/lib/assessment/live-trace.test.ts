@@ -26,7 +26,14 @@ function chunk(index: number, frames: number, tokens: number, settled: number): 
     firstFrame: 0,
     backend: "cpu",
     speech: true,
-    heads: { get: () => ({ frames: 8, frameMs: 40 }) },
+    heads: {
+      names: ["log_probs", "attr_ghunna"],
+      get: (name: string) => ({
+        frames: 8,
+        frameMs: 40,
+        classes: name === "log_probs" ? 37 : 4,
+      }),
+    },
     decoded: {
       text: "",
       tokens: Array.from({ length: tokens }, (_, i) => token(`t${i}`, i * 40)),
@@ -46,6 +53,7 @@ describe("LiveTrace", () => {
     trace.addChunk(chunk(1, 16, 5, 3), (id) => `s${id}`);
     const out = trace.toJSON();
     expect(out.chunks[0]!.frames).toHaveLength(8);
+    expect(out.chunks[0]!.heads.map((head) => head.name)).toEqual(["log_probs", "attr_ghunna"]);
     expect(out.chunks[1]!.framesFrom).toBe(8);
     expect(out.chunks[1]!.frames).toHaveLength(8);
     expect(out.chunks[1]!.frames[0]).toEqual(["s9", -0.123, 2.877, "s0"]);
