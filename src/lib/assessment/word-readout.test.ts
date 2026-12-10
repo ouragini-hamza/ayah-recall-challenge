@@ -339,7 +339,7 @@ describe("applyWordReadout (An-Nahl 16:59, real learner sounds as synthetic audi
       expect(acc.headSet(4)!.logProbs.frames).toBe(4);
     });
 
-    it("gives the same judgement with kept scores as when every word is scored again", () => {
+    it("keeps progress deterministic and does not populate a disabled live scoring cache", () => {
       const cache = new Map<string, WordScore>();
       const judgeAt = (k: number, kept?: Map<string, WordScore>) => {
         const heard = heardIds.slice(0, k);
@@ -355,7 +355,7 @@ describe("applyWordReadout (An-Nahl 16:59, real learner sounds as synthetic audi
         expect(withCache.blocked).toEqual(fresh.blocked);
         expect(withCache.revealedUntil).toEqual(fresh.revealedUntil);
       }
-      expect(cache.size).toBeGreaterThan(0);
+      expect(cache.size).toBe(0);
     });
 
     it("refuses chunks that do not add up to the take", () => {
