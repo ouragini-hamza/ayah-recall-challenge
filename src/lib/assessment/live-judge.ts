@@ -13,99 +13,6 @@ import {
   type WordRef,
   type AttemptPart,
 } from "./unit-diff";
-import type { HeadSet, WordScore } from "./word-readout";
-
-export interface HeadChunk {
-  frames: number;
-  classes: number;
-  frameMs: number;
-  values: ArrayLike<number>;
-}
-
-/** Joins the heads of the chunks of one take, in order, and refuses anything that does not add up. */
-export class HeadAccumulator {
-  private logProbs: Float32Array[] = [];
-  private inter1: Float32Array[] = [];
-  private frames = 0;
-  private classes = 0;
-  private frameLength = 40;
-  private ok = true;
-
-  /** `takeFrames`: how many frames the take has so far according to the decoded layer, to cross-check. */
-  add(log: HeadChunk | null, inter: HeadChunk | null, takeFrames: number | null): void {
-    if (!this.ok) return;
-    // A model may emit a silent/empty update while the decoded take has not advanced.
-    // Ignore it only when both heads are absent (or both have zero frames) AND the frame
-    // counter confirms that no audio was added. A one-sided/misaligned update invalidates
-    // the accumulator so we safely fall back to the non-readout judge.
-    if (!log && !inter) {
-      if (takeFrames !== null && takeFrames === this.frames) return;
-      this.ok = false;
-      return;
-    }
-    if (!log || !inter || log.frames !== inter.frames || log.classes !== inter.classes) {
-      this.ok = false;
-      return;
-    }
-    if (log.frames === 0 && inter.frames === 0) {
-      if (takeFrames !== null && takeFrames === this.frames) return;
-      this.ok = false;
-      return;
-    }
-    if (
-      log.frames < 0 || log.classes <= 0 ||
-      log.values.length !== log.frames * log.classes ||
-      inter.values.length !== inter.frames * inter.classes ||
-      !Number.isFinite(log.frameMs) || log.frameMs <= 0 ||
-      !Number.isFinite(inter.frameMs) || inter.frameMs !== log.frameMs ||
-      (this.classes !== 0 && this.classes !== log.classes) ||
-      (this.frames > 0 && this.frameLength !== log.frameMs)
-    ) {
-      this.ok = false;
-      return;
-    }
-    this.classes = log.classes;
-    this.frameLength = log.frameMs;
-    this.logProbs.push(Float32Array.from(log.values));
-    this.inter1.push(Float32Array.from(inter.values));
-    this.frames += log.frames;
-    if (takeFrames !== null && takeFrames !== this.frames) this.ok = false;
-  }
-
-  get usable(): boolean {
-    return this.ok && this.frames > 0;
-  }
-
-  get frameMs(): number {
-    return this.frameLength;
-  }
-
-  /** The take so far, cut to `limitFrames` when given. Null when the chunks could not be joined safely. */
-  headSet(limitFrames?: number): HeadSet | null {
-    if (!this.usable) return null;
-    const frames = Math.min(this.frames, limitFrames ?? this.frames);
-    const join = (parts: Float32Array[]) => {
-      const out = new Float32Array(frames * this.classes);
-      let at = 0;
-      for (const part of parts) {
-        if (at >= out.length) break;
-        const take = Math.min(part.length, out.length - at);
-        out.set(part.subarray(0, take), at);
-        at += take;
-      }
-      return { frames, classes: this.classes, values: out };
-    };
-    return { logProbs: join(this.logProbs), inter1: join(this.inter1) };
-  }
-
-  reset(): void {
-    this.logProbs = [];
-    this.inter1 = [];
-    this.frames = 0;
-    this.classes = 0;
-    this.ok = true;
-  }
-}
 
 export interface LiveJudgement {
   evidence: AlignedAyahEvidence[];
@@ -127,13 +34,6 @@ export function judgeLive(
   ayahs: readonly Ayah[],
   run: UnitRun,
   promptWords: number,
-  accumulated: HeadAccumulator | null,
-  calibration: Readonly<Record<string, unknown>> | null | undefined,
-  /** End of the last settled sound, in ms; null when nothing is settled yet. */
-  heardMs: number | null,
-  /** Scores of the words said long enough ago, kept between updates so only the last words are scored again. */
-  cache?: Map<string, WordScore>,
-  /** Where the learner had already got to, so a re-read fragment is not matched to an earlier passage. */
   minEnd = 0,
 ): LiveJudgement {
   const base = unitDiffToEvidence(ayahs, run, promptWords, { openEnd: true, minEnd });
