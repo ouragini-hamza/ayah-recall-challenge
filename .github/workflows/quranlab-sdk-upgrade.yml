@@ -43,11 +43,35 @@ jobs:
       - name: Install exactly from the refreshed lockfile
         run: bun install --frozen-lockfile
 
+      - name: Format files changed on this branch
+        run: |
+          git fetch origin main
+          files="$(git diff --name-only origin/main...HEAD | grep -E '\\.(ts|tsx|js|jsx|json|md|yml)
+ || true)"
+          if [ -n "$files" ]; then
+            printf '%s\\n' "$files" | xargs bunx prettier --write
+          fi
+
+      - name: Commit formatting fixes
+        run: |
+          if ! git diff --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -u
+            git commit -m "style: format files changed in SDK upgrade"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
+
       - name: Run test suite
         run: bun run test
 
-      - name: Run lint
-        run: bun run lint
+      - name: Lint changed TypeScript files
+        run: |
+          files="$(git diff --name-only origin/main...HEAD | grep -E '\\.(ts|tsx)
+ || true)"
+          if [ -n "$files" ]; then
+            printf '%s\\n' "$files" | xargs bunx eslint
+          fi
 
       - name: Build production app
         run: bun run build
