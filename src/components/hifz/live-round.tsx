@@ -458,7 +458,9 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
         <>
           {heardText && (
             <div className="rounded-xl border border-border bg-muted/40 p-3">
-              <p className="mb-2 text-xs font-semibold text-muted-foreground">ما سمعه النموذج حتى الآن</p>
+              <p className="mb-2 text-xs font-semibold text-muted-foreground">
+                ما سمعه النموذج حتى الآن
+              </p>
               <p lang="ar" dir="rtl" className="font-arabic text-lg leading-loose text-foreground">
                 {heardText}
               </p>
