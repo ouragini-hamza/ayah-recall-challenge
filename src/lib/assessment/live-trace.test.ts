@@ -61,7 +61,7 @@ describe("LiveTrace", () => {
     trace.addVerdict({
       settled: 4,
       heardMs: 900,
-      method: "readout",
+      method: "unavailable",
       frontier: 12,
       blocked: [{ ayahIndex: 0, wordIndex: 2 }],
       revealedUntil: [2],
