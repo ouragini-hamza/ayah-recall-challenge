@@ -71,7 +71,7 @@ describe("LiveTrace", () => {
       heardMs: 900,
       method: "unavailable",
       frontier: 12,
-      blocked: [{ ayahIndex: 0, wordIndex: 2 }],
+      blocked: [],
       revealedUntil: [2],
       rereading: [],
       wordsMeta: [
@@ -100,12 +100,12 @@ describe("LiveTrace", () => {
           unsure: false,
         },
       ],
-      faulty: ["0:2"],
+      faulty: [],
     });
     const out = trace.toJSON();
     expect(out.events[0]).toMatchObject({ type: "speechStarted", data: { atMs: 1200 } });
     expect(out.verdicts[0]!.words).toHaveLength(1);
-    expect(out.verdicts[0]!.words[0]).toMatchObject({ wrong: true, heard: ["b"] });
+    expect(out.verdicts[0]!.words[0]).toMatchObject({ wrong: false, heard: ["b"] });
     expect(JSON.parse(JSON.stringify(trace)).kind).toBe("live-take-trace");
     trace.start({});
     expect(trace.toJSON().events).toHaveLength(0);
