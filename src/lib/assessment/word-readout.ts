@@ -26,8 +26,8 @@ export interface Fusion {
   clip: readonly [number, number];
 }
 
+/** Test-only values for synthetic scoring fixtures; never used as a production calibration fallback. */
 export const DEFAULT_FUSION: Fusion = { consSub: 0.5, consDel: 0.5, other: 0.8, clip: [-30, 30] };
-/** Quran Lab's published thresholds for the word readout; the model's own calibration overrides them. */
 export const DEFAULT_TAU = { strict: 7.0224, general: 5.5368, beginner: 3.9759 } as const;
 export type Preset = keyof typeof DEFAULT_TAU;
 
@@ -183,8 +183,6 @@ export function scoreWords(
   al: Alphabet,
   words: readonly (readonly number[])[],
   fusion: Fusion = DEFAULT_FUSION,
-  /** Scores already known for some words (same positions): those words are not scored again. */
-  known?: readonly (WordScore | null)[],
 ): WordScore[] | null {
   if (
     heads.logProbs.frames !== heads.inter1.frames ||
@@ -204,8 +202,6 @@ export function scoreWords(
   const T = final.frames;
   const [lo, hi] = fusion.clip;
   return words.map((word, w) => {
-    const have = known?.[w];
-    if (have) return have;
     if (word.length === 0) return { score: lo, best: null };
     const [i0, i1] = ranges[w]!;
     const c0 = Math.max(0, i0 - CONTEXT_TOKENS);
@@ -258,12 +254,6 @@ function heardForm(
 }
 
 /**
- * A word's score no longer changes once this many words have been said after it: its audio window and its
- * neighbouring sounds are complete. Live judging keeps such scores, so each update scores only the last words.
- */
-export const STABLE_AFTER = 3;
-
-/**
  * Replace the greedy faults of a comparison with Quran Lab's calibrated word readout.
  * Omitted words keep coming from the comparison (the readout cannot see a missing word).
  * Returns null when the heads are unusable, so callers can fall back to the comparison.
@@ -273,7 +263,7 @@ export function applyWordReadout(
   base: UnitDiffResult,
   run: UnitRun,
   heads: HeadSet | null,
-  options: { tau: number; floor?: number; fusion?: Fusion; cache?: Map<string, WordScore> },
+  options: { tau: number; floor?: number; fusion?: Fusion },
 ): {
   evidence: AlignedAyahEvidence[];
   mistakes: WordMistake[];
@@ -292,26 +282,8 @@ export function applyWordReadout(
   if (parts.length === 0) return null;
   const al = alphabetFrom(run.vocab, run.blankId, run.wordBarId);
   const partKeys = parts.map((part) => `${part.ayahIndex}:${part.refWord}`);
-  // Live: the words said long enough ago keep the score they already got (see STABLE_AFTER).
-  const cache = options.cache;
-  const stable = parts.length - STABLE_AFTER;
-  const seen = new Map<string, number>();
-  const signatures = parts.map((part, k) => {
-    const base = `${partKeys[k]}:${part.ids.join(",")}`;
-    const times = seen.get(base) ?? 0;
-    seen.set(base, times + 1);
-    return `${base}#${times}`;
-  });
-  const known = signatures.map((sig, k) => (cache && k < stable ? (cache.get(sig) ?? null) : null));
-  const scored = scoreWords(
-    heads,
-    al,
-    parts.map((part) => part.ids),
-    options.fusion,
-    known,
-  );
+  const scored = scoreWords(heads, al, parts.map((part) => part.ids), options.fusion);
   if (!scored) return null;
-  if (cache) scored.forEach((result, k) => k < stable && cache.set(signatures[k]!, result));
   const lastPart = new Map<string, number>();
   partKeys.forEach((key, k) => lastPart.set(key, k));
   const name = (id: number) => run.vocab[id] ?? `#${id}`;
