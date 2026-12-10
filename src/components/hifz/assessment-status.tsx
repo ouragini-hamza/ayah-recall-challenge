@@ -10,7 +10,8 @@ export function AssessmentStatus({ result }: { result: AssessmentResult | null }
   const t = useStrings();
   if (!result) return null;
   const Icon =
-    result.status === "observed"
+    result.status === "observed" ||
+    (result.status === "completed" && result.method === "unavailable")
       ? AudioLines
       : result.status === "not_connected" || result.status === "setup_needed"
         ? CircleDashed
@@ -20,9 +21,13 @@ export function AssessmentStatus({ result }: { result: AssessmentResult | null }
             ? TriangleAlert
             : CircleCheck;
   const label =
-    result.status === "completed"
-      ? format(t.assessment.completed, { provider: result.providerId })
-      : t.assessment[result.status];
+    result.status === "completed" && result.method === "unavailable"
+      ? "اكتملت الجولة — لم يصدر حكم آلي موثوق"
+      : result.status === "completed" && result.method === "experimental"
+        ? "اكتملت الجولة — توجد إشارات تحتاج إلى مراجعة"
+        : result.status === "completed"
+          ? format(t.assessment.completed, { provider: result.providerId })
+          : t.assessment[result.status];
   return (
     <>
       <p
