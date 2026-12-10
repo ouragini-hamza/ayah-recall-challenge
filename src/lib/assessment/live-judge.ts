@@ -9,7 +9,6 @@
 import type { Ayah } from "@/lib/quran/types";
 import type { AlignedAyahEvidence } from "./corrections";
 import {
-  holdBack,
   unitDiffToEvidence,
   type UnitRun,
   type WordMeta,
@@ -18,8 +17,6 @@ import {
 } from "./unit-diff";
 import type { HeadSet, WordScore } from "./word-readout";
 
-/** Live and final judging use the same threshold, so a word is not wrong in one and right in the other. */
-export const LIVE_PRESET: Preset = "general";
 export interface HeadChunk {
   frames: number;
   classes: number;
@@ -124,6 +121,7 @@ export interface LiveJudgement {
   method: "unavailable";
   /** For the take record only: every word with what was heard for it, and the keys of the words judged wrong. */
   wordsMeta: WordMeta[];
+  attempts: AttemptPart[][];
   faulty: string[];
 }
 
