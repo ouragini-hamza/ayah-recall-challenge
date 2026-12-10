@@ -1,6 +1,9 @@
 name: Quran Lab SDK 4.1.0 upgrade
 
 on:
+  pull_request:
+    branches:
+      - main
   push:
     branches:
       - fix/balanced-quranlab-judging
@@ -19,7 +22,7 @@ jobs:
       - name: Check out upgrade branch
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.ref_name }}
+          ref: ${{ github.head_ref || github.ref_name }}
           fetch-depth: 0
 
       - name: Install Bun
@@ -37,7 +40,7 @@ jobs:
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add bun.lock
             git commit -m "chore: refresh Bun lockfile for Quran Lab SDK 4.1.0"
-            git push origin "HEAD:${GITHUB_REF_NAME}"
+            git push origin "HEAD:${GITHUB_HEAD_REF:-${GITHUB_REF_NAME}}"
           fi
 
       - name: Install exactly from the refreshed lockfile
@@ -58,7 +61,7 @@ jobs:
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add -u
             git commit -m "style: format files changed in SDK upgrade"
-            git push origin "HEAD:${GITHUB_REF_NAME}"
+            git push origin "HEAD:${GITHUB_HEAD_REF:-${GITHUB_REF_NAME}}"
           fi
 
       - name: Run test suite
