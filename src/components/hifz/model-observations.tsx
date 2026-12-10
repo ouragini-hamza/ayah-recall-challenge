@@ -40,6 +40,19 @@ export function ModelObservations({ observation }: { observation: RawObservation
         <details><summary className="cursor-pointer">{t.quranlab.heads}</summary>
           <div className="mt-2 grid gap-2">{observation.heads.map((head) => <div key={head.name} className="min-w-0 text-xs"><p className="font-mono">{head.name} · {head.frameMs} ms · {head.frames} × {head.classes}</p><p className="break-all font-mono text-muted-foreground">{head.sample.map((value) => value.toFixed(4)).join(", ")}</p></div>)}</div>
         </details>
+        <details>
+          <summary className="cursor-pointer">Tajweed reference data (Quran Lab 4.1)</summary>
+          <p className="mt-2 text-xs text-muted-foreground">
+            {observation.capture.referenceDetails
+              ? `Loaded ${observation.capture.referenceDetails.reduce((total, ayah) => total + ayah.words.length, 0)} word records across ${observation.capture.referenceDetails.length} ayah(s). These are reference expectations, not a judgement of the recitation.`
+              : observation.capture.referenceDetailsError ?? "The runtime does not expose the 4.1 reference records."}
+          </p>
+          {observation.capture.referenceDetails && (
+            <pre dir="ltr" className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-all text-xs">
+              {JSON.stringify({ names: observation.capture.referenceNames, ayahs: observation.capture.referenceDetails }, null, 2)}
+            </pre>
+          )}
+        </details>
         <details><summary className="cursor-pointer">{t.quranlab.calibration}</summary><p className="mt-2 text-xs text-muted-foreground">{t.quranlab.limits}</p><pre dir="ltr" className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-all text-xs">{observation.calibration ? JSON.stringify(observation.calibration, null, 2) : t.quranlab.calibrationMissing}</pre></details>
       </div>
     </details>
