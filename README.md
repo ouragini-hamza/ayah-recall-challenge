@@ -77,19 +77,21 @@ npm run dev
 
 ## Quran Lab — TajweedFormer V4
 
-The browser app uses the official `@quran-lab/tajweedformer` web SDK. Quran Lab confirms that the current 3.x SDK can receive the V4 model until 15 January 2027, when SDK 3.x stops receiving V4. The app displays the exact model version returned at runtime; do not infer the model version from the npm SDK version.
+The app uses Quran Lab's official `@quran-lab/tajweedformer` SDK as its only speech-recognition model. The browser runs the model locally inside Quran Lab's hosted frame. Audio is never uploaded by this app; SDK 4 sends anonymous usage counts and durations.
+
+### What is currently integrated
+
+- Streaming recognition with `heads: "all"`, using the official model output.
+- Expected phonetic units for every selected ayah via `model.reference.units()`.
+- Runtime feature detection for the SDK 4.1 reference word table: per-unit gemination, qalqalah, ghunna, tafkheem, madd expectations and legal waqf/wasl forms. If the installed runtime does not expose it, the app reports that rather than fabricating data.
+- Live progress display only. No uncalibrated live red marks, blocking, or error beeps.
+- Automatic stop after a complete attempt at the final selected word. If the final word is entirely omitted, use the manual finish control.
+- Full-take decoding and head collection at `session.finish()`; selected range reporting is sent only for passages contained in one surah.
+- Experimental word candidates are marked Needs review. No automatic accuracy score or confirmed Tajweed ruling is issued until the exact official engine and its matching published vector tests are integrated.
+
+### SDK version
+
+The npm dependency remains pinned to `4.0.2` until a controlled upgrade to `4.1.0` can regenerate and verify the lockfile and run the model self-test. Never infer the model version from the npm version: display the exact `model.version` returned at runtime.
 
 ### Configure the web key
 
-1. Sign in at [Quran Lab SDK](https://sdk.quranlab.ai/) with the Hugging Face account that has accepted the model licence.
-2. Create/copy a **web key** for this app and allow the exact HTTPS origin(s) where it runs. The current Lovable preview origin is `https://id-preview--47d80bc1-c194-45c7-a007-86787d0e2efc.lovable.app`; add the production origin too if one is configured.
-3. For local development, copy `.env.example` to `.env.local` and set `VITE_QURANLAB_KEY`. The `.local` file is git-ignored. In hosted builds, add the same variable in the hosting platform's environment/secrets settings. Never commit a real key.
-4. Open the app over HTTPS, choose a recorded round, and use **Prepare local model**. The first use downloads/opens the model on the learner's device; subsequent use can use the verified browser cache.
-
-The web key is public by design and restricted by exact origin. Do not use a desktop key in the browser. For this SDK 3.x integration, anonymous analytics and sharing are disabled in the app configuration.
-
-### What the current assessment does
-
-The SDK returns phonetic tokens, timing, confidence and raw tajweed heads. It does **not** compare the learner's audio with the selected ayahs or issue mistake judgments. This app currently displays those observations for inspection and keeps self-assessment available; word-level omissions, substitutions, repetitions and tajweed verdicts require a separately validated reference-alignment/scoring layer. Never present raw model observations as confirmed mistakes or religious rulings.
-
-Automatic tajweed feedback can be wrong and does not replace a qualified teacher. Audio is processed locally; the app explicitly keeps SDK sharing disabled in its current SDK 3.x integration.
