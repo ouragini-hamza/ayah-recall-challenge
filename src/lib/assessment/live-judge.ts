@@ -152,7 +152,7 @@ export function judgeLive(
   }));
   return {
     evidence: reviewEvidence,
-    revealedUntil: base.revealedUntil,
+    revealedUntil: base.reachedUntil,
     blocked: [],
     rereading: base.rereading,
     frontier: base.frontier,
