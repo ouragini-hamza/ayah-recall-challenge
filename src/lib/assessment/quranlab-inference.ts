@@ -1,6 +1,7 @@
 import type { TajweedDecoded, TajweedHeads, TajweedSession } from "@quran-lab/tajweedformer";
 import type { Ayah } from "@/lib/quran/types";
 import { classifyQuranLabError, quranLab, QuranLabFailure, type QuranLabError } from "./quranlab";
+import { loadTajweedReference, type TajweedReferenceSnapshot } from "./tajweed-reference";
 
 export interface RawObservation {
   text: string;
@@ -19,6 +20,10 @@ export interface RawObservation {
     frames: [number, number, number][];
     reference: { ayahKey: string; units: number[]; words: number[]; wordCount: number }[] | null;
     referenceError: string | null;
+    /** 4.1 reference metadata: unit flags, madd classes, legal waqf/wasl forms. */
+    referenceDetails: TajweedReferenceSnapshot[] | null;
+    referenceDetailsError: string | null;
+    referenceNames: string[];
     /** Full head outputs (row-major frames x classes, rounded) so scoring can be developed offline. */
     heads: Record<string, { frameMs: number; frames: number; classes: number; values: number[] }>;
   };
@@ -93,6 +98,7 @@ export async function inferRecording(audio: Blob, signal?: AbortSignal, ayahs: r
     } else if (!model.reference) {
       referenceError = "model.reference is null for this build";
     }
+    const tajweedReference = await loadTajweedReference(model, ayahs);
     const fullHeads: RawObservation["capture"]["heads"] = {};
     for (const headName of heads.names) {
       const head = heads.get(headName);
@@ -112,6 +118,9 @@ export async function inferRecording(audio: Blob, signal?: AbortSignal, ayahs: r
       frames: latest.frames.map((frame) => [frame.top1, round(frame.top1LogProb), round(frame.margin)]),
       reference,
       referenceError,
+      referenceDetails: tajweedReference.records,
+      referenceDetailsError: tajweedReference.error,
+      referenceNames: tajweedReference.names,
       heads: fullHeads,
     };
     return {
