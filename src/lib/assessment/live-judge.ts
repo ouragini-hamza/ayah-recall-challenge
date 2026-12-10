@@ -129,7 +129,7 @@ export interface LiveJudgement {
   /** How far the learner has got (expected sounds); pass it back as `minEnd` on the next update. */
   frontier: number;
   /** `readout`: judged by the calibrated readout. `greedy`: the plain comparison (letters only). */
-  method: "readout" | "greedy";
+  method: "unavailable";
   /** For the take record only: every word with what was heard for it, and the keys of the words judged wrong. */
   wordsMeta: WordMeta[];
   faulty: string[];
@@ -149,47 +149,23 @@ export function judgeLive(
   minEnd = 0,
 ): LiveJudgement {
   const base = unitDiffToEvidence(ayahs, run, promptWords, { openEnd: true, minEnd });
-  const plain: LiveJudgement = {
-    evidence: base.evidence,
+  // Live alignment is used only to reveal progress. Until the exact calibrated
+  // engine is integrated and vector-verified, it must not mark words wrong or
+  // block the learner based on a greedy/approximate sound comparison.
+  const reviewEvidence = base.evidence.map((ayah) => ({
+    ...ayah,
+    complete: false,
+    reviewNeeded: true,
+    issues: [],
+  }));
+  return {
+    evidence: reviewEvidence,
     revealedUntil: base.revealedUntil,
-    blocked: base.blocked,
+    blocked: [],
     rereading: base.rereading,
     frontier: base.frontier,
-    method: "greedy",
+    method: "unavailable",
     wordsMeta: base.wordsMeta,
     faulty: [],
   };
-  if (!accumulated || heardMs === null) return plain;
-  try {
-    const limit = Math.ceil(heardMs / accumulated.frameMs) + TAIL_FRAMES;
-    const heads = accumulated.headSet(limit);
-    const out = applyWordReadout(ayahs, base, run, heads, {
-      ...readCalibration(calibration, LIVE_PRESET),
-      ...(cache ? { cache } : {}),
-    });
-    if (!out) return plain;
-    const faulty = new Set<string>();
-    for (const meta of base.wordsMeta) {
-      if (meta.status !== "recited" && meta.status !== "omitted") continue;
-      const covered = out.evidence[meta.ayahIndex]?.issues.some(
-        (issue) => meta.wordIndex >= issue.wordSpan.start && meta.wordIndex < issue.wordSpan.end,
-      );
-      const key = `${meta.ayahIndex}:${meta.refWord}`;
-      // A word read wrongly and then read again right stays wrong (it is shown red) but no longer holds the learner up.
-      if (covered && !out.corrected.has(key)) faulty.add(key);
-    }
-    const held = holdBack(base.wordsMeta, faulty, base.reachedUntil);
-    return {
-      evidence: out.evidence,
-      ...held,
-      rereading: base.rereading,
-      frontier: base.frontier,
-      method: "readout",
-      wordsMeta: base.wordsMeta,
-      faulty: [...faulty],
-    };
-  } catch (error) {
-    console.error("[live-judge] readout failed, using the plain comparison", error);
-    return plain;
-  }
 }
