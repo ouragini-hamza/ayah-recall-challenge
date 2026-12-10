@@ -33,4 +33,4 @@
 
 
 - Never infer the model version from the npm SDK version. Display the exact `model.version` returned at runtime. The project is on SDK 4.0.2 (pinned).
-- A web key is public by design but origin-restricted. Read it only from `VITE_QURANLAB_KEY`; it lives in the committed `.env` (Lovable requires VITE_ values in .env files, not secrets). Never put a desktop key there.
+- A web key is public by design but origin-restricted. Read it only from `VITE_QURANLAB_KEY`; configure it in local `.env.local` or the hosting platform's environment settings. Never commit a desktop key or use one in the browser.
