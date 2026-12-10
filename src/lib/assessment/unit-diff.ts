@@ -582,10 +582,11 @@ export function unitDiffToEvidence(
       flushOmitted();
       if (f.matched === f.total && !f.extra.length) return;
       const letterSub = f.subs.some((s) => !isVowel(s.expected) || !isVowel(s.heard));
-      // Live, without the calibrated readout: only a wrong or missing letter is judged. The plain comparison is
-      // too unreliable for vowel lengths and stray sounds, which would wrongly mark words the learner got right.
+      // Live, without a calibrated Tajweed readout: expose phoneme substitutions/deletions only after
+      // a complete word attempt. This can include short-vowel/length differences, so callers must keep
+      // the result provisional; extra sounds are excluded here because breaths/noise can resemble insertions.
       const letterMissing = f.deleted.some((d) => d !== "" && !isVowel(d));
-      if (openEnd && !letterSub && !letterMissing) return;
+      if (openEnd && f.subs.length === 0 && f.deleted.length === 0) return;
       const category: AlignedAyahEvidence["issues"][number]["category"] = letterSub
         ? "substituted"
         : f.subs.length || f.deleted.length
