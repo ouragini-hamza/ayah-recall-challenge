@@ -1,18 +1,10 @@
 /**
- * Quran Lab's documented word readout, implemented from the calibration description:
- * for every word, try each single edit of its expected sounds (another consonant, another vowel,
- * a deleted sound, an inserted vowel); the word's score is the largest log-likelihood ratio, in nats,
- * by which an edited word explains the audio better than the expected word, fused over the model's
- * final and intermediate heads. A word is flagged when its score reaches the preset's threshold.
+ * Experimental word-level candidate analysis.
  *
- * Differences from the description, because the SDK ships data but no scorer:
- *  - the likelihoods are computed on a window of frames around the word (with two neighbouring sounds
- *    on each side as context) instead of the whole recitation, which makes the score a close
- *    approximation of the full-sequence ratio;
- *  - the scored path is the expected recitation of the words the learner actually recited
- *    (omitted words dropped), not a lattice of reading variants.
- * Both heads have the word bar merged into blank, so the check works whether or not the model
- * emits word bars.
+ * This is deliberately NOT called Quran Lab's calibrated feedback engine. It uses a local
+ * frame window and an observed-word path, whereas Quran Lab's published thresholds are fitted
+ * to the exact whole-take, full-sequence computation. Its output may only be shown as a
+ * review candidate; it must never become a confirmed mistake or an accuracy score.
  */
 import type { Ayah } from "@/lib/quran/types";
 import type { AlignedAyahEvidence } from "./corrections";
@@ -75,41 +67,41 @@ export function alphabetFrom(
 export function readCalibration(
   data: Readonly<Record<string, unknown>> | null | undefined,
   preset: Preset,
-): { tau: number; fusion: Fusion } {
-  const fusionData = (data?.["fusion"] ?? null) as {
+): { tau: number; floor: number; fusion: Fusion } | null {
+  if (!data) return null;
+  const fusionData = data["fusion"] as {
     a?: { cons_sub?: number; cons_del?: number; default?: number };
-    clip?: [number, number];
-  } | null;
-  const word = (data?.["word"] ?? null) as {
+    clip?: unknown;
+  } | undefined;
+  const word = data["word"] as {
+    status?: string;
+    floor?: number;
     presets?: Record<string, { tau?: number }>;
-  } | null;
-  const validWeight = (value: unknown, fallback: number) =>
-    typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1
-      ? value
-      : fallback;
+  } | undefined;
+  const validWeight = (value: unknown): value is number =>
+    typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1;
+  const a = fusionData?.a;
   const candidateTau = word?.presets?.[preset]?.tau;
-  const tau =
-    typeof candidateTau === "number" && Number.isFinite(candidateTau) && candidateTau > 0
-      ? candidateTau
-      : DEFAULT_TAU[preset];
+  const floor = word?.floor;
   const candidateClip = fusionData?.clip;
-  const clip =
-    Array.isArray(candidateClip) &&
-    candidateClip.length === 2 &&
-    typeof candidateClip[0] === "number" &&
-    typeof candidateClip[1] === "number" &&
-    Number.isFinite(candidateClip[0]) &&
-    Number.isFinite(candidateClip[1]) &&
-    candidateClip[0] < candidateClip[1]
-      ? [candidateClip[0], candidateClip[1]] as const
-      : DEFAULT_FUSION.clip;
+  if (
+    word?.status !== "validated" ||
+    typeof candidateTau !== "number" || !Number.isFinite(candidateTau) || candidateTau <= 0 ||
+    typeof floor !== "number" || !Number.isFinite(floor) || floor <= 0 ||
+    !validWeight(a?.cons_sub) || !validWeight(a?.cons_del) || !validWeight(a?.default) ||
+    !Array.isArray(candidateClip) || candidateClip.length !== 2 ||
+    typeof candidateClip[0] !== "number" || typeof candidateClip[1] !== "number" ||
+    !Number.isFinite(candidateClip[0]) || !Number.isFinite(candidateClip[1]) ||
+    candidateClip[0] >= candidateClip[1]
+  ) return null;
   return {
-    tau,
+    tau: candidateTau,
+    floor,
     fusion: {
-      consSub: validWeight(fusionData?.a?.cons_sub, DEFAULT_FUSION.consSub),
-      consDel: validWeight(fusionData?.a?.cons_del, DEFAULT_FUSION.consDel),
-      other: validWeight(fusionData?.a?.default, DEFAULT_FUSION.other),
-      clip,
+      consSub: a.cons_sub,
+      consDel: a.cons_del,
+      other: a.default,
+      clip: [candidateClip[0], candidateClip[1]],
     },
   };
 }
@@ -281,7 +273,7 @@ export function applyWordReadout(
   base: UnitDiffResult,
   run: UnitRun,
   heads: HeadSet | null,
-  options: { tau: number; fusion?: Fusion; cache?: Map<string, WordScore> },
+  options: { tau: number; floor?: number; fusion?: Fusion; cache?: Map<string, WordScore> },
 ): {
   evidence: AlignedAyahEvidence[];
   mistakes: WordMistake[];
@@ -337,7 +329,9 @@ export function applyWordReadout(
       (part, other) => partKeys[other] === key && part.complete,
     );
     const result = scored[firstComplete >= 0 ? firstComplete : k]!;
-    const flaggedBy = meta.status === "recited" && result.best && result.score >= options.tau;
+    const flaggedBy =
+      meta.status === "recited" && result.best &&
+      result.score >= Math.max(options.tau, options.floor ?? Number.NEGATIVE_INFINITY);
     const heardNames = result.best ? heardForm(meta, result.best, name) : [];
     // The readout looks for one wrong sound. A word said wrongly in full (its sounds heard as other sounds) is
     // still a wrong word. A word with sounds merely not decoded is not: the readout judges it by the audio.
