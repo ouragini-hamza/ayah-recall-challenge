@@ -149,6 +149,7 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
         startedAt: new Date().toISOString(),
       });
       const session = await model.listen({
+        heads: "all",
         onEvent: (event) => {
           const { type, ...rest } = event;
           s.trace.addEvent(type, rest);
@@ -229,18 +230,22 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
               confirmed: confirmed.length,
             });
 
-            // Stop as soon as the final word of the selected passage is fully reached.
-            // This is based on the last target word, not silence or whatever the learner
-            // chooses to recite afterwards, so extra ayahs cannot extend the challenge.
+            // Stop only after a complete attempt at the final target word.
+            // Merely touching/partially decoding that word is not enough.
             const finalAyahIndex = ayahs.length - 1;
             const finalWord = [...out.wordsMeta]
               .reverse()
               .find((word) => word.ayahIndex === finalAyahIndex);
-            const passageReached =
+            const finalWordCompleted =
               finalWord !== undefined &&
-              finalWord.status !== "pending" &&
-              finalWord.status !== "unknown";
-            if (passageReached && !s.finishing) {
+              out.attempts.some((attempt) =>
+                attempt.some((part) =>
+                  part.ayahIndex === finalAyahIndex &&
+                  part.refWord === finalWord.refWord &&
+                  part.complete,
+                ),
+              );
+            if (finalWordCompleted && !s.finishing) {
               s.trace.addEvent("autoFinish", {
                 reason: "selected_passage_completed",
                 ayah: ayahs[finalAyahIndex]?.key,
@@ -279,6 +284,20 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
         const decoded = heads.decoded();
         if (decoded) tokens = decoded.tokens.map((t) => ({ id: t.id, confidence: t.confidence }));
         headSet = headSetFrom((name) => heads.get(name));
+        s.trace.addEvent("finalHeads", {
+          names: heads.names,
+          heads: heads.names.flatMap((name) => {
+            const head = heads.get(name);
+            return head ? [{ name, frameMs: head.frameMs, frames: head.frames, classes: head.classes }] : [];
+          }),
+        });
+        // The SDK can count the selected range without trying to rediscover it.
+        // Its report API accepts one surah at a time; do not guess across surah boundaries.
+        const firstAyah = ayahs[0];
+        const lastAyah = ayahs[ayahs.length - 1];
+        if (firstAyah && lastAyah && ayahs.every((ayah) => ayah.surahNumber === firstAyah.surahNumber)) {
+          session.reportRecited(firstAyah.surahNumber, firstAyah.ayahNumber, lastAyah.ayahNumber);
+        }
       } catch (e) {
         console.error("[live] finish failed, using what was heard", e);
       }
@@ -334,7 +353,7 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground" role="status">
           {phase === "idle" &&
-            "اضغط «ابدأ الاستماع» ثم اقرأ بعد المقطع الظاهر. تظهر كل كلمة بعد أن تنطقها."}
+            "اضغط «ابدأ الاستماع» ثم اقرأ بعد المقطع الظاهر. تظهر الكلمات لتوضيح تقدّم القراءة."}
           {phase === "starting" && "جارٍ تجهيز الموديل… في أول مرة يتم تنزيله."}
           {phase === "listening" && (
             <span className="inline-flex items-center gap-2 text-foreground">
@@ -396,9 +415,7 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
           </p>
           <p className="text-xs text-muted-foreground">
             طريقة الحكم الآن:{" "}
-            {view.method === "readout"
-              ? "مقياس Quran Lab المعايَر (الأدق)"
-              : "مقارنة مبسّطة للحروف فقط (احتياطية)"}
+            "عرض تقدّم القراءة فقط؛ لم تُفعّل بعد أحكام الأخطاء الآلية غير المتحقّق منها."
           </p>
         </>
       )}
