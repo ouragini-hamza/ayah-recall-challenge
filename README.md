@@ -87,7 +87,7 @@ The app uses Quran Lab's official `@quran-lab/tajweedformer` SDK as its only spe
 - Streaming recognition with `heads: "all"`, using the official model output.
 - Expected phonetic units for every selected ayah via `model.reference.units()`.
 - Runtime feature detection for the SDK 4.1 reference word table: per-unit gemination, qalqalah, ghunna, tafkheem, madd expectations and legal waqf/wasl forms. If the installed runtime does not expose it, the app reports that rather than fabricating data.
-- Live progress display only. No uncalibrated live red marks, blocking, or error beeps.
+- Provisional live correction: settled TajweedFormer phoneme outputs are compared with expected Quran reference units during recitation. High-confidence differences in complete word attempts (including consonant and vowel/length mismatches) appear red immediately and remain review-needed; low-confidence signals and isolated extra sounds are not flagged. Live marks never block recitation and are not presented as validated Tajweed rulings.
 - Automatic stop after a complete attempt at the final selected word. If the final word is entirely omitted, use the manual finish control.
 - Full-take decoding and head collection at `session.finish()`; selected range reporting is sent only for passages contained in one surah.
 - Experimental word candidates are marked Needs review. No automatic accuracy score or confirmed Tajweed ruling is issued until the exact official engine and its matching published vector tests are integrated.
