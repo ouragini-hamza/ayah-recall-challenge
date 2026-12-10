@@ -301,7 +301,9 @@ export function applyWordReadout(
     const firstComplete = parts.findIndex(
       (part, other) => partKeys[other] === key && part.complete,
     );
-    const result = scored[firstComplete >= 0 ? firstComplete : k]!;
+    // An incomplete word cannot support a word-level candidate, even for manual review.
+    if (firstComplete < 0) continue;
+    const result = scored[firstComplete]!;
     const flaggedBy =
       meta.status === "recited" && result.best &&
       result.score >= Math.max(options.tau, options.floor ?? Number.NEGATIVE_INFINITY);
