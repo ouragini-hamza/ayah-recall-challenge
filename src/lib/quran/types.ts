@@ -19,7 +19,8 @@ export interface JuzStart {
 }
 
 export interface QuranMeta {
-  riwayah: Riwayah;
+  /** Missing only on older saved/test metadata; defaults to Hafs. */
+  riwayah?: Riwayah;
   surahs: SurahMeta[];
   /** Start position of each juz in this edition's own numbering. */
   juzStarts: JuzStart[];
@@ -34,7 +35,8 @@ export interface Ayah {
   surahNameEnglish: string;
   ayahNumber: number;
   juz: number;
-  riwayah: Riwayah;
+  /** Missing only on legacy saved passages; defaults to Hafs. */
+  riwayah?: Riwayah;
   /** Exact printed Uthmani text for this riwayah. */
   text: string;
 }
