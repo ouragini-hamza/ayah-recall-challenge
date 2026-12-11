@@ -176,6 +176,7 @@ export function RoundView({ session, onFinishSession }: RoundViewProps) {
         <QalunLiveRound
           key={round.index}
           ayahs={round.ayahs}
+          promptWords={promptWordCount}
           onDone={(assessment, ms) =>
             submitRound(round.index, { recordingMs: ms, hadRecording: false, assessment })
           }
