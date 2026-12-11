@@ -133,7 +133,7 @@ export function SetupForm({ meta }: { meta: QuranMeta }) {
     <SelectItem key={j.juz} value={String(j.juz)}>
       Juz {j.juz}
       <span className="ms-2 text-xs text-muted-foreground">
-        from {meta.surahs[j.surah - 1]?.nameEnglish} {j.surah}:{j.ayah}
+        from {activeMeta.surahs[j.surah - 1]?.nameEnglish} {j.surah}:{j.ayah}
       </span>
     </SelectItem>
   ));
