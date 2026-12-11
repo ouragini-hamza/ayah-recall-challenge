@@ -5,7 +5,8 @@ export type RecitationMode = "continuous" | "prompt-only";
 export type SelfAssessment = "correct" | "minor" | "revise";
 
 export interface ExamSettings {
-  riwayah: Riwayah;
+  /** Optional for compatibility with saved sessions created before riwayah selection. */
+  riwayah?: Riwayah;
   range: RangeSelection;
   rounds: number;
   ayahsPerRound: number;
