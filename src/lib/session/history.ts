@@ -1,4 +1,5 @@
 /** Local session history. Stores settings, results and passage text — never audio. */
+import type { Ayah, Riwayah } from "@/lib/quran/types";
 import type { ExamSession } from "./types";
 
 const STORAGE_KEY = "hifz-challenge:history:v1";
@@ -8,6 +9,22 @@ function isBrowser() {
   return typeof window !== "undefined" && typeof window.localStorage !== "undefined";
 }
 
+function migrateSession(session: ExamSession): ExamSession {
+  const legacy = session as ExamSession & { settings: ExamSession["settings"] & { riwayah?: Riwayah } };
+  const riwayah = legacy.settings?.riwayah ?? "hafs";
+  return {
+    ...legacy,
+    settings: { ...legacy.settings, riwayah },
+    rounds: legacy.rounds.map((round) => ({
+      ...round,
+      ayahs: round.ayahs.map((ayah) => ({
+        ...ayah,
+        riwayah: (ayah as Ayah & { riwayah?: Riwayah }).riwayah ?? riwayah,
+      })),
+    })),
+  };
+}
+
 export function loadHistory(): ExamSession[] {
   if (!isBrowser()) return [];
   try {
@@ -15,7 +32,9 @@ export function loadHistory(): ExamSession[] {
     if (!raw) return [];
     const parsed = JSON.parse(raw) as unknown;
     if (!Array.isArray(parsed)) return [];
-    return (parsed as ExamSession[]).filter((s) => s && s.version === 1 && Array.isArray(s.rounds));
+    return (parsed as ExamSession[])
+      .filter((s) => s && s.version === 1 && Array.isArray(s.rounds))
+      .map(migrateSession);
   } catch {
     return [];
   }
