@@ -44,3 +44,33 @@ This separation is intentional. Quran Lab documents that its phonetic reference 
 - Quran Lab, Your feedback engine: https://sdk.quranlab.ai/docs/ar/engine
 - Qalun Timing documentation: https://qalun-timing.abdeljawad.com/docs/
 - QUA release and licence: https://github.com/QUD-Technologies/quranic-universal-audio/releases
+
+## Additional G2P search (2026-12-11)
+
+A search for an existing Qālūn phonemizer found no ready-to-use, reviewed Qālūn G2P corpus that can be connected to V4:
+
+- **Quran.ws / quran-text** is the right source for the printed Qālūn text. It publishes seven source-verified printed riwāyāt, including Qālūn, with edition-specific ayah numbering and shared word identities. The app already fetches the selected edition from this service in `src/lib/quran/service.ts`; do not create a second text source or convert Hafs text into Qālūn.
+- **QUD-Technologies/quranic-phonemizer** is an MIT-licensed phonemizer for Hafs and Warsh. Its README explicitly lists Qālūn as future work, so it is not a Qālūn implementation today. It may be studied as an engineering reference, but its Hafs/Warsh outputs must not be relabelled as Qālūn.
+- **Quran Lab quran-g2p** is a specification-first, reviewed Hafs engine. Its published scope is Hafs only; its reference vocabulary and rulings cannot be treated as Qālūn.
+- **Qirāʾāt Uṣūl references** provide useful Qālūn-specific rules and examples (including munfaṣil 2/4, ṣilat mīm al-jamʿ, and hamza facilitation), but a prose rule guide is not a complete per-word, per-phone reference and does not supply V4 token IDs.
+- **Qālūn Timing / QUA** can help locate words in audio, but word-level timestamps are not phoneme labels and cannot validate consonant substitutions or tajweed-head thresholds.
+
+### Concrete implementation boundary
+
+The existing app already has the two halves that can be reused once the missing reference exists:
+
+1. Quran.ws supplies the exact selected Qālūn ayah text and edition-specific numbering.
+2. `unit-diff.ts` and `live-judge.ts` already align V4 token IDs to expected per-word units and produce the live evidence contract.
+
+The missing middle is a Qālūn-specific, per-word phonetic reference that maps the selected Qālūn text to the exact 38-token V4 alphabet, including legal alternative readings. It must be generated from a documented Qālūn phonemizer and reviewed by qualified Qālūn readers. The current `QalunLiveRound` intentionally streams V4 observations without feeding Hafs units to the judge.
+
+Do not create a hand-written letter-to-token shortcut and call it a phonetic reference: it would miss context-dependent rules (hamza facilitation, plural mīm and hāʾ al-kināyah connection, assimilation, waqf/wasl, and permitted madd variants). Do not paint those differences red.
+
+### Next engineering steps
+
+1. Pin the exact Qālūn route/tarīq and the learner's consistent wajh profile (or explicitly accept the full set of transmitted alternatives).
+2. Implement a separate Qālūn G2P layer with provenance for every transformation and an explicit variant lattice; no silent single-choice defaults for free-choice positions.
+3. Convert the generated phone sequence to V4 token IDs and fail closed if a required phone is absent from the 38-token model vocabulary.
+4. Add golden tests for every Qālūn-specific rule and its exceptions, plus whole-Qur'an deterministic corpus checks.
+5. Obtain qualified review of the rule register and a reciter-held-out audio evaluation set. Measure false flags before enabling any live red mark.
+6. Connect the reviewed reference to `judgeLive` through a Qālūn-specific calibration path. Keep the Hafs reference and calibration completely separate.
