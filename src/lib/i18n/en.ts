@@ -217,7 +217,7 @@ export const en = {
       "Hifz Challenge is an independent self-examination companion for those memorizing the Quran. It mirrors the way a teacher tests a student: open a random place, give the first words, and listen.",
     aiTitle: "About AI assessment",
     aiBody:
-      "With an authorized Quran Lab web key, TajweedFormer runs locally on your recording and shows phonetic observations. Word alignment and correction scoring are not implemented, so it does not mark mistakes or judge tajweed. Automatic tajweed feedback can be wrong. It does not replace a qualified teacher. Model-powered features must remain free under NPL-1.2.",
+      "With an authorized Quran Lab web key, TajweedFormer runs locally on your recording. Its current expected-sound reference and calibration are for Ḥafṣ only. Ḥafṣ feedback is provisional and requires review; Qālūn recordings are shown as phonetic observations without automatic error marks. The app does not issue religious rulings. Automatic tajweed feedback can be wrong and does not replace a qualified teacher. Model-powered features must remain free under NPL-1.3.",
     privacyTitle: "Privacy",
     privacyBody:
       "Recordings live only in memory for the current tab and disappear when you leave or reload. Session settings and self-assessments are saved in your browser's local storage.",
