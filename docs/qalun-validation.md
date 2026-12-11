@@ -1,0 +1,44 @@
+# Qālūn recitation validation
+
+## Current product behaviour
+
+The Qālūn exam path is a **practice and observation mode**, not an automatic correction engine:
+
+- The selected Qālūn printed text, its own ayah numbering and juz boundaries are used.
+- The existing recording is passed to TajweedFormer V4 and the model's decoded sounds, timestamps, confidence and raw heads can be inspected and exported as JSON.
+- The app does not fetch the Hafs model reference, run the Hafs scorer, apply Hafs calibration thresholds, mark words as wrong or compute an automatic Qālūn score.
+- The learner can still listen to their recording, reveal the target passage and use the manual self-assessment.
+
+This separation is intentional. Quran Lab documents that its phonetic reference and calibrated thresholds are for Ḥafṣ ʿan ʿĀṣim, and says another riwāyah must be shown as heard, never flagged. The quran-g2p engine and quran-tajweed-phonetics dataset are likewise explicitly scoped to Ḥafṣ.
+
+## Available Qālūn research data
+
+1. **Qalun Timing** (https://github.com/Jawad18750/qalun-timing) publishes word- and ayah-level timings for complete Qālūn recitations: 16 word-timed reciters, around 1.16 million timed words, and the Libyan Waqf Ministry's 6,214-ayah numbering. The timings are CC BY 4.0 with attribution. Its own documentation says the reported coverage is the aligner's self-report and that there is not yet a hand-timed gold set. These timings are useful for locating words in reference recordings; they are not phoneme transcriptions and cannot by themselves calibrate sound substitutions, madd, ghunnah or shaddah.
+
+2. **Quranic Universal Audio (QUA)** (https://github.com/QUD-Technologies/quranic-universal-audio/releases) publishes recitation audio metadata and aligned word/ayah timings, including Qālūn recitations. Its release notes say “Verified” means automated checks plus manual review of flagged material, not full human review; no recitation is claimed to be 100% correct. Its QUA Dataset License also requires any feature built on the dataset to remain fully available without charge and prohibits republishing the dataset or audio. Do not copy its audio or text assets into this repository.
+
+3. **Quran Lab reference** (https://github.com/Quran-Lab/quran-g2p) is a carefully reviewed phonetic/tajweed reference, but its published scope is Ḥafṣ via ṭarīq al-Shāṭibiyyah. It is not a Qālūn G2P reference and must not be relabelled as one.
+
+## Work required before automatic Qālūn correction
+
+1. Pin one exact Qālūn mushaf edition and its word/ayah coordinates. The app currently uses Quran.ws / King Fahd Complex text; any corpus using Libyan Waqf Ministry numbering must be mapped explicitly, never by assuming the Hafs ayah index is identical.
+2. Build a Qālūn-specific phonetic reference: each word mapped to the TajweedFormer token vocabulary, with all permitted transmitted variants represented as alternatives. Have the rules and sample transcriptions reviewed by qualified Qālūn reciters / Qirāʾāt specialists. A word timing file is not enough.
+3. Assemble reference recordings from multiple qualified Qālūn reciters. Keep audio rights and consent separate from timing-data rights. Split training/calibration and held-out evaluation by reciter, not by random clips from the same voice.
+4. Run V4 on complete recordings using session.finish() and the documented heads. Measure whether V4 actually recognises Qālūn phonemes; if the model systematically confuses a valid Qālūn wajh with Hafs, do not attempt to hide that with a threshold.
+5. Fit thresholds only on correct Qālūn recordings, then measure false flags on held-out correct reciters and sensitivity on expert-labelled mistakes. Publish per-class results and disable classes that do not meet the agreed false-positive target.
+6. Only then add a separate Qālūn scorer and enable correction marks. Never reuse model.calibration or model.reference from the Hafs release.
+
+## Acceptance gates
+
+- No automatic Qālūn flag until a Qālūn-specific phone reference is reviewed.
+- No class (letters, vowel length, gemination, ghunnah, qalqalah) is enabled without a held-out false-positive measurement.
+- A human reviewer can trace every expected phone to the Qālūn printed word and the applicable transmitted wajh.
+- Tests cover legal variants, waqf/wasl, word boundaries, ayah numbering and reciter-held-out recordings.
+- The UI always distinguishes model observations from verified corrections.
+
+## Sources
+
+- Quran Lab, The reference: phonetics and tajweed rulings: https://sdk.quranlab.ai/docs/reference
+- Quran Lab, Your feedback engine: https://sdk.quranlab.ai/docs/ar/engine
+- Qalun Timing documentation: https://qalun-timing.abdeljawad.com/docs/
+- QUA release and licence: https://github.com/QUD-Technologies/quranic-universal-audio/releases
