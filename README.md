@@ -33,7 +33,7 @@ CORE USER FLOW
 
 QURAN DATA
 
-- Use a reliable Quran text source/API and include a robust loading/error state. Prefer a public Quran API with Arabic Uthmani text and verse metadata. Do not hardcode fabricated Quran verses. Keep Quran data access isolated in a service module.
+- Load the source-verified King Fahd Complex editions from [Quran.ws / quran-text](https://github.com/quran-ws/quran-text). The setup screen supports Ḥafṣ and Qālūn, each with its own printed text, ayah numbering and juz boundaries. Do not mix coordinates or text between editions.
 - Model ayahs with surah number/name, ayah number, juz number, Arabic text, and a stable key.
 - Support Juz range selection accurately. If exact Juz metadata is unavailable from the chosen API, disclose the limitation and offer Surah/ayah range selection rather than pretending Juz boundaries are accurate.
 - Ensure random starts and target passages never cross the selected range boundary.
@@ -78,7 +78,7 @@ npm i
 npm run dev
 ```
 
-## Quran Lab — TajweedFormer V4
+## Quran text editions — Quran.ws\n\nThe app loads Ḥafṣ and Qālūn from Quran.ws / quran-text. It uses each edition’s own text, ayah count and juz boundaries. Qālūn uses the King Fahd Complex Qālūn font because its printed text includes Arabic Extended-B glyphs. The user’s selected riwayah is saved with the session.\n\n**Assessment limit:** TajweedFormer V4’s expected-sound reference and calibration are for Ḥafṣ. Qālūn recordings are decoded and displayed as heard, but are not automatically judged against the Ḥafṣ reference. A Qālūn-specific phonetic reference and independently validated calibration are required before automatic correction can be enabled.\n\n## Quran Lab — TajweedFormer V4
 
 The app uses Quran Lab's official `@quran-lab/tajweedformer` SDK as its only speech-recognition model. The browser runs the model locally inside Quran Lab's hosted frame. Audio is never uploaded by this app; SDK 4 sends anonymous usage counts and durations.
 
