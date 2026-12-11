@@ -34,6 +34,11 @@ export const en = {
     ],
     aiNote:
       "Automatic, Quran-aware correction needs a connected speech assessment provider. None is connected yet, so you'll review each passage and assess yourself.",
+    riwayahTitle: "Quran recitation riwayah",
+    hafsLabel: "Ḥafṣ — حفص عن عاصم",
+    qalunLabel: "Qālūn — قالون عن نافع",
+    riwayahNote: "The Quran text, ayah numbering and juz boundaries follow the selected printed riwayah. Changing riwayah resets the range.",
+    riwayahLoading: "Loading the selected Quran edition and its own ayah numbering…",
     rangeTitle: "Memorization range",
     byJuz: "By Juz",
     bySurah: "By Surah & ayah",
@@ -158,6 +163,7 @@ export const en = {
     cancel: "Continue with self-assessment",
     observations: "Model observations (not corrections)",
     notCorrections: "Word alignment and the correction scorer are not implemented. These phonetic observations do not prove a recitation error; Quran text remains unmarked.",
+    qalunObservationOnly: "Qālūn text is loaded from its own printed edition. TajweedFormer V4 calibration and expected-sound reference are for Ḥafṣ only, so this recording is shown as heard without automatic error marks.",
     caution: "Automatic tajweed feedback can be wrong. It does not replace a qualified teacher.",
     noTokens: "No phonetic tokens recognized.",
     token: "Sound", start: "Start (ms)", peak: "Peak (ms)", end: "End (ms)", confidence: "Confidence (0–1)",
@@ -217,12 +223,12 @@ export const en = {
       "Recordings live only in memory for the current tab and disappear when you leave or reload. Session settings and self-assessments are saved in your browser's local storage.",
     sourcesTitle: "Data sources",
     sourcesBody:
-      "Quran text and verse metadata (surah, ayah and juz numbers) are loaded from the {source} using the {edition}. Text is displayed exactly as returned by the source.",
+      "Quran text and verse metadata (surah, ayah and juz numbers) are loaded from {source}. The selected {edition} is displayed exactly as published.",
     promptNote:
       "Prompts show only the first few words of the starting ayah. The source prefixes the first ayah of most surahs with the Basmalah; it is skipped in prompts but kept in the review text.",
   },
   footer: {
-    source: "Quran text: AlQuran Cloud · Tanzil Uthmani",
+    source: "Quran text: Quran.ws · King Fahd Complex editions",
   },
 };
 
