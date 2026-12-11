@@ -10,7 +10,9 @@ function isBrowser() {
 }
 
 function migrateSession(session: ExamSession): ExamSession {
-  const legacy = session as ExamSession & { settings: ExamSession["settings"] & { riwayah?: Riwayah } };
+  const legacy = session as ExamSession & {
+    settings: ExamSession["settings"] & { riwayah?: Riwayah };
+  };
   const riwayah = legacy.settings?.riwayah ?? "hafs";
   return {
     ...legacy,

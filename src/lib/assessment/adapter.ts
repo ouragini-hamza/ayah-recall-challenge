@@ -87,7 +87,11 @@ export const wordDiffProvider: RecitationAssessmentProvider = {
     const providerId = "quran-asr-word-diff";
     if (!audio) return { status: "no_recording", providerId };
     if (expected[0]?.riwayah === "qalun") {
-      return { status: "error", providerId, message: "Automatic word comparison is not validated for Qalun." };
+      return {
+        status: "error",
+        providerId,
+        message: "Automatic word comparison is not validated for Qalun.",
+      };
     }
     const first = expected[0];
     if (!first) return { status: "error", providerId, message: "empty_passage" };

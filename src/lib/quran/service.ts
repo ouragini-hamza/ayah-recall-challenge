@@ -77,7 +77,9 @@ export function parseQuranEdition(riwayah: Riwayah, raw: RawEdition): EditionDat
 
     for (const sourceAyah of numbered) {
       if (!Number.isInteger(sourceAyah.juz) || sourceAyah.juz < 1 || sourceAyah.juz > 30) {
-        throw new QuranSourceError(`Missing or invalid juz metadata at ${sourceSurah.number}:${sourceAyah.ayah}.`);
+        throw new QuranSourceError(
+          `Missing or invalid juz metadata at ${sourceSurah.number}:${sourceAyah.ayah}.`,
+        );
       }
       if (!seenJuz.has(sourceAyah.juz)) {
         seenJuz.add(sourceAyah.juz);

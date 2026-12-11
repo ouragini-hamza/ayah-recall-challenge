@@ -37,7 +37,8 @@ export const en = {
     riwayahTitle: "Quran recitation riwayah",
     hafsLabel: "Ḥafṣ — حفص عن عاصم",
     qalunLabel: "Qālūn — قالون عن نافع",
-    riwayahNote: "The Quran text, ayah numbering and juz boundaries follow the selected printed riwayah. Changing riwayah resets the range.",
+    riwayahNote:
+      "The Quran text, ayah numbering and juz boundaries follow the selected printed riwayah. Changing riwayah resets the range.",
     riwayahLoading: "Loading the selected Quran edition and its own ayah numbering…",
     rangeTitle: "Memorization range",
     byJuz: "By Juz",
@@ -116,8 +117,7 @@ export const en = {
     localOnly: "Audio stays in this browser tab and is never uploaded or saved.",
     denied:
       "Microphone access was blocked. Allow it in your browser's site settings, or continue without recording.",
-    unsupported:
-      "This browser can't record audio. You can still recite and assess yourself.",
+    unsupported: "This browser can't record audio. You can still recite and assess yourself.",
     noDevice: "No microphone was found.",
     genericError: "Recording failed: {message}",
   },
@@ -145,7 +145,8 @@ export const en = {
     notSaid: "Not said",
     needsReview: "Needs review",
     correct: "No detected errors",
-    setup: "TajweedFormer V4 requires SDK setup and verified word alignment. For now, listen back and assess yourself.",
+    setup:
+      "TajweedFormer V4 requires SDK setup and verified word alignment. For now, listen back and assess yourself.",
     sdkLink: "Quran-Lab SDK setup",
     close: "Close explanation",
     ayahMarker: "Ayah {number}",
@@ -155,33 +156,54 @@ export const en = {
     download: "First use downloads about 57 MB; subsequent use can use the browser cache.",
     loading: "Downloading or opening the local model…",
     ready: "TajweedFormer {version} ready on this device",
-    cached: "A cached model was available before loading. Offline use depends on the SDK's verified cache.",
+    cached:
+      "A cached model was available before loading. Offline use depends on the SDK's verified cache.",
     downloaded: "Model opened successfully; browser storage controls whether it remains cached.",
-    local: "One microphone recording, local playback and local processing. Audio sharing and SDK analytics are disabled.",
-    setup: "Set VITE_QURANLAB_KEY in .env.local to an origin-restricted web key. Authorize this app's exact HTTPS preview/published origins in Quran Lab; use a development key for localhost.",
+    local:
+      "One microphone recording, local playback and local processing. Audio sharing and SDK analytics are disabled.",
+    setup:
+      "Set VITE_QURANLAB_KEY in .env.local to an origin-restricted web key. Authorize this app's exact HTTPS preview/published origins in Quran Lab; use a development key for localhost.",
     processing: "Processing your recording locally…",
     cancel: "Continue with self-assessment",
     observations: "Model observations (not corrections)",
-    notCorrections: "Word alignment and the correction scorer are not implemented. These phonetic observations do not prove a recitation error; Quran text remains unmarked.",
-    qalunObservationOnly: "Qālūn text is loaded from its own printed edition. TajweedFormer V4 calibration and expected-sound reference are for Ḥafṣ only, so this recording is shown as heard without automatic error marks.",
+    notCorrections:
+      "Word alignment and the correction scorer are not implemented. These phonetic observations do not prove a recitation error; Quran text remains unmarked.",
+    qalunObservationOnly:
+      "Qālūn text is loaded from its own printed edition. TajweedFormer V4 calibration and expected-sound reference are for Ḥafṣ only, so this recording is shown as heard without automatic error marks.",
     caution: "Automatic tajweed feedback can be wrong. It does not replace a qualified teacher.",
     noTokens: "No phonetic tokens recognized.",
-    token: "Sound", start: "Start (ms)", peak: "Peak (ms)", end: "End (ms)", confidence: "Confidence (0–1)",
-    decoding: "Settled tokens: {settled} · Final: {final}", yes: "Yes", no: "No",
-    heads: "Raw head samples (first 8 values)", calibration: "Loaded model calibration (not applied)",
-    referenceAvailable: "This model exposes reference data; it has not been fetched or aligned to this passage.",
-    referenceMissing: "This model build has no SDK ayah reference table. No word alignment is available.",
+    token: "Sound",
+    start: "Start (ms)",
+    peak: "Peak (ms)",
+    end: "End (ms)",
+    confidence: "Confidence (0–1)",
+    decoding: "Settled tokens: {settled} · Final: {final}",
+    yes: "Yes",
+    no: "No",
+    heads: "Raw head samples (first 8 values)",
+    calibration: "Loaded model calibration (not applied)",
+    referenceAvailable:
+      "This model exposes reference data; it has not been fetched or aligned to this passage.",
+    referenceMissing:
+      "This model build has no SDK ayah reference table. No word alignment is available.",
     calibrationMissing: "This model provides no calibration data.",
-    limits: "Read statuses from the loaded calibration below. Off, experimental and unverified rules are not validated corrections. Ghunnah and tafkheem signals are raw only. Phone recordings, children's voices and some madd classes are less reliable.",
+    limits:
+      "Read statuses from the loaded calibration below. Off, experimental and unverified rules are not validated corrections. Ghunnah and tafkheem signals are raw only. Phone recordings, children's voices and some madd classes are less reliable.",
     errors: {
-      missing_key: "Quran Lab setup needed: no web key is configured. Recording and manual assessment still work.",
-      origin_denied: "Quran Lab rejected the key or app. Check the web key and authorize this exact origin in the portal.",
-      offline: "Quran Lab needs a connection. Connect to download/verify the model; a verified cached model may work offline later.",
-      unsupported: "Local inference needs HTTPS or localhost and a modern browser with WebAssembly SIMD, Workers, WebCrypto and audio support.",
+      missing_key:
+        "Quran Lab setup needed: no web key is configured. Recording and manual assessment still work.",
+      origin_denied:
+        "Quran Lab rejected the key or app. Check the web key and authorize this exact origin in the portal.",
+      offline:
+        "Quran Lab needs a connection. Connect to download/verify the model; a verified cached model may work offline later.",
+      unsupported:
+        "Local inference needs HTTPS or localhost and a modern browser with WebAssembly SIMD, Workers, WebCrypto and audio support.",
       download: "The local model could not be downloaded/opened. Check your connection and retry.",
-      storage: "Browser storage is unavailable or full. Allow site storage or free space, then retry.",
+      storage:
+        "Browser storage is unavailable or full. Allow site storage or free space, then retry.",
       interrupted: "Local analysis was interrupted. Review the recording and assess yourself.",
-      inference: "Local analysis could not finish. Your recording and manual assessment are still available.",
+      inference:
+        "Local analysis could not finish. Your recording and manual assessment are still available.",
     },
   },
   results: {

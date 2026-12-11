@@ -60,8 +60,6 @@ describe("parseQuranEdition", () => {
   });
 
   it("rejects a partial Quran index instead of silently using incomplete text", () => {
-    expect(() => parseQuranEdition("qalun", { surahs: [] })).toThrow(
-      "incomplete surah index",
-    );
+    expect(() => parseQuranEdition("qalun", { surahs: [] })).toThrow("incomplete surah index");
   });
 });

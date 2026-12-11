@@ -132,11 +132,17 @@ export async function inferRecording(
     } else if (!model.reference) {
       referenceError = "model.reference is null for this build";
     } else if (ayahs.length === 0) {
-      referenceError = "Expected sounds were intentionally not requested for this non-Hafs riwayah.";
+      referenceError =
+        "Expected sounds were intentionally not requested for this non-Hafs riwayah.";
     }
-    const tajweedReference = ayahs.length > 0
-      ? await loadTajweedReference(model, ayahs)
-      : { records: null, names: [], error: "Hafs-only Tajweed reference intentionally skipped for this riwayah." };
+    const tajweedReference =
+      ayahs.length > 0
+        ? await loadTajweedReference(model, ayahs)
+        : {
+            records: null,
+            names: [],
+            error: "Hafs-only Tajweed reference intentionally skipped for this riwayah.",
+          };
     const fullHeads: RawObservation["capture"]["heads"] = {};
     for (const headName of heads.names) {
       const head = heads.get(headName);
