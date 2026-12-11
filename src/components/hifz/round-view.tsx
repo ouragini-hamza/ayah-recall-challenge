@@ -137,7 +137,10 @@ export function RoundView({ session, onFinishSession }: RoundViewProps) {
           Live correction (beta): words appear as you recite them
         </label>
       )}
-      {!submitted && continuous && !canUseHafsJudge && (\n        <p lang="en" className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm text-muted-foreground">{t.quranlab.qalunObservationOnly}</p>\n      )}\n      {!submitted && continuous && live && canUseHafsJudge && (
+      {!submitted && continuous && !canUseHafsJudge && (
+        <p lang="en" className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm text-muted-foreground">{t.quranlab.qalunObservationOnly}</p>
+      )}
+      {!submitted && continuous && live && canUseHafsJudge && (
         <LiveRound
           key={round.index}
           ayahs={round.ayahs}
