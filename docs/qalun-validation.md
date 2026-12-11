@@ -62,7 +62,7 @@ The existing app already has the two halves that can be reused once the missing 
 1. Quran.ws supplies the exact selected Qālūn ayah text and edition-specific numbering.
 2. `unit-diff.ts` and `live-judge.ts` already align V4 token IDs to expected per-word units and produce the live evidence contract.
 
-The missing middle is a Qālūn-specific, per-word phonetic reference that maps the selected Qālūn text to the exact 38-token V4 alphabet, including legal alternative readings. It must be generated from a documented Qālūn phonemizer and reviewed by qualified Qālūn readers. The current `QalunLiveRound` intentionally streams V4 observations without feeding Hafs units to the judge.
+The missing middle is a Qālūn-specific, per-word phonetic reference that maps the selected Qālūn text to the exact 38-token V4 alphabet, including legal alternative readings. It must be generated from a documented Qālūn phonemizer and reviewed by qualified Qālūn readers. The current `QalunLiveRound` now adds a provisional word-text candidate list, but it still does not feed Hafs units to the judge or issue confirmed corrections.
 
 Do not create a hand-written letter-to-token shortcut and call it a phonetic reference: it would miss context-dependent rules (hamza facilitation, plural mīm and hāʾ al-kināyah connection, assimilation, waqf/wasl, and permitted madd variants). Do not paint those differences red.
 
