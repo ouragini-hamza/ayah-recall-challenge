@@ -11,6 +11,7 @@ import type { Ayah } from "@/lib/quran/types";
 
 interface QalunLiveRoundProps {
   ayahs: Ayah[];
+  promptWords: number;
   onDone: (assessment: AssessmentResult, recordingMs: number) => void;
 }
 
@@ -25,14 +26,15 @@ function describe(error: unknown) {
 }
 
 /**
- * Qalun uses the same live microphone stream as Hafs, but observation only:
- * Quran Lab's published expected-unit reference and calibration are Hafs-only.
- * Never compare a Qalun take with Hafs units or emit guessed correction marks.
+ * Qalun uses the live V4 microphone stream and a conservative word-text candidate list.
+ * The published expected-unit reference and calibration are Hafs-only, so candidates
+ * remain review prompts; never compare a Qalun take with Hafs units.
  */
 export function QalunLiveRound({ ayahs, promptWords, onDone }: QalunLiveRoundProps) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState<string | null>(null);
-  const [heardText, setHeardText] = useState("");\n  const [candidates, setCandidates] = useState<WordMistake[]>([]);
+  const [heardText, setHeardText] = useState("");
+  const [candidates, setCandidates] = useState<WordMistake[]>([]);
   const [elapsedMs, setElapsedMs] = useState(0);
   const sessionRef = useRef<TajweedSession | null>(null);
   const modelRef = useRef<TajweedModel | null>(null);
@@ -59,6 +61,7 @@ export function QalunLiveRound({ ayahs, promptWords, onDone }: QalunLiveRoundPro
   const start = async () => {
     setError(null);
     setHeardText("");
+    setCandidates([]);
     setElapsedMs(0);
     latestRef.current = null;
     finishingRef.current = false;
@@ -82,6 +85,7 @@ export function QalunLiveRound({ ayahs, promptWords, onDone }: QalunLiveRoundPro
             if (closedRef.current || finishingRef.current) break;
             latestRef.current = chunk.decoded;
             setHeardText(chunk.decoded.text);
+            setCandidates(judgeQalunLiveText(ayahs, chunk.decoded.text, promptWords));
           }
         } catch (cause) {
           if (!closedRef.current && !finishingRef.current) setError(describe(cause));
@@ -213,8 +217,25 @@ export function QalunLiveRound({ ayahs, promptWords, onDone }: QalunLiveRoundPro
         </p>
       </div>
 
+      {candidates.length > 0 && (
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3">
+          <p className="mb-2 text-xs font-semibold text-foreground">ملاحظات محتملة أثناء القراءة</p>
+          <ul className="grid gap-2 text-sm">
+            {candidates.map((item, index) => (
+              <li key={`${item.ayahKey}:${item.wordIndex}:${item.kind}:${index}`} className="flex flex-wrap items-baseline gap-x-2">
+                <span className="font-arabic font-semibold">{item.expected}</span>
+                <span className="text-muted-foreground">
+                  {item.kind === "missed" ? "لم يتعرّف النموذج عليها" : item.kind === "substituted" ? "سمع بدلًا منها:" : item.kind === "repeated" ? "تكرار محتمل:" : "كلمة زائدة محتملة:"}
+                </span>
+                {item.heard && <span className="font-arabic text-amber-700 dark:text-amber-300">{item.heard}</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       <p className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-xs leading-6 text-muted-foreground">
-        وضع قالون المباشر: التعرّف الصوتي يعمل أثناء القراءة. لن نضع علامات أخطاء آلية حتى يتوفر مرجع صوتي ومعايرة خاصان برواية قالون؛ لن نستخدم مرجع حفص بدلًا منهما.
+        هذه مؤشرات نصية أولية من الكلمات التي فكّها النموذج، وليست أحكامًا مؤكدة على التلاوة أو التجويد. قد يخطئ النموذج في التعرّف على بعض أوجه قالون؛ لذلك لا نلوّن الكلمات بالأحمر قبل اعتماد مرجع قالون الصوتي ومعايرته.
       </p>
       {error && <p role="alert" className="break-words rounded-xl bg-destructive-soft p-3 text-sm text-destructive" dir="ltr">{error}</p>}
       <p className="text-xs text-muted-foreground">الصوت يُحلّل محليًا على جهازك، ومشاركة التسجيلات معطّلة.</p>
