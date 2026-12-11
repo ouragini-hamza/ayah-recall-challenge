@@ -1,10 +1,11 @@
 import type { AssessmentResult } from "@/lib/assessment/adapter";
-import type { Ayah, RangeSelection } from "@/lib/quran/types";
+import type { Ayah, RangeSelection, Riwayah } from "@/lib/quran/types";
 
 export type RecitationMode = "continuous" | "prompt-only";
 export type SelfAssessment = "correct" | "minor" | "revise";
 
 export interface ExamSettings {
+  riwayah: Riwayah;
   range: RangeSelection;
   rounds: number;
   ayahsPerRound: number;
