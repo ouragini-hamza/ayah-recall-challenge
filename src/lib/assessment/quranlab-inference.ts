@@ -131,6 +131,8 @@ export async function inferRecording(
       }
     } else if (!model.reference) {
       referenceError = "model.reference is null for this build";
+    } else if (ayahs.length === 0) {
+      referenceError = "Expected sounds were intentionally not requested for this non-Hafs riwayah.";
     }
     const tajweedReference = await loadTajweedReference(model, ayahs);
     const fullHeads: RawObservation["capture"]["heads"] = {};
