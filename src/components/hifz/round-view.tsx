@@ -16,6 +16,7 @@ import { RecorderPanel } from "./recorder-panel";
 import { LiveRound } from "./live-round";
 import { QuranLabStatus } from "./quranlab-status";
 import { ModelObservations } from "./model-observations";
+import { QalunLiveRound } from "./qalun-live-round";
 
 interface RoundViewProps {
   session: ExamSession;
@@ -172,12 +173,13 @@ export function RoundView({ session, onFinishSession }: RoundViewProps) {
         </label>
       )}
       {!submitted && continuous && !canUseHafsJudge && (
-        <p
-          lang="en"
-          className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm text-muted-foreground"
-        >
-          {t.quranlab.qalunObservationOnly}
-        </p>
+        <QalunLiveRound
+          key={round.index}
+          ayahs={round.ayahs}
+          onDone={(assessment, ms) =>
+            submitRound(round.index, { recordingMs: ms, hadRecording: false, assessment })
+          }
+        />
       )}
       {!submitted && continuous && live && canUseHafsJudge && (
         <LiveRound
@@ -189,7 +191,7 @@ export function RoundView({ session, onFinishSession }: RoundViewProps) {
           }
         />
       )}
-      {!submitted && !(continuous && live && canUseHafsJudge) && (
+      {!submitted && !(continuous && (!canUseHafsJudge || live)) && (
         <>
           {continuous ? (
             <RecorderPanel recorder={recorder} locked={submitting} />
