@@ -19,6 +19,8 @@ This separation is intentional. Quran Lab documents that its phonetic reference 
 
 3. **Quran Lab reference** (https://github.com/Quran-Lab/quran-g2p) is a carefully reviewed phonetic/tajweed reference, but its published scope is Ḥafṣ via ṭarīq al-Shāṭibiyyah. It is not a Qālūn G2P reference and must not be relabelled as one.
 
+3. **Mathani-Ayat Qālūn reciter dataset** (https://huggingface.co/datasets/Mathani-Ayat/qaloon-reciter-dataset) is a newly identified research corpus with labelled clips for al-Fātiḥah and Juzʾ ʿAmma, multiple reciters, and metadata including source text, audio hashes, timing/alignment status and quality flags. It is useful as a candidate evaluation inventory, but its own terms say source recording rights are not established and it is a private team working dataset. Do not download it into this app, commit its audio/transcripts, redistribute it, or treat its machine-derived labels/timings as expert-verified phoneme ground truth. Any use must first be separately authorized by the dataset owner and the original recording rights holders. Its metadata can guide a future consented, local-only evaluation, not a production calibration by itself.
+
 ## Work required before automatic Qālūn correction
 
 1. Pin one exact Qālūn mushaf edition and its word/ayah coordinates. The app currently uses Quran.ws / King Fahd Complex text; any corpus using Libyan Waqf Ministry numbering must be mapped explicitly, never by assuming the Hafs ayah index is identical.
