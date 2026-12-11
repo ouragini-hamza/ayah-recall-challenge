@@ -1,4 +1,7 @@
-/** Stable ayah key in "surah:ayah" form, e.g. "2:255". */
+/** Printed Quran edition selected for the examination. */
+export type Riwayah = "hafs" | "qalun";
+
+/** Stable ayah key in the selected edition's own numbering, e.g. "2:255". */
 export type AyahKey = `${number}:${number}`;
 
 export interface SurahMeta {
@@ -16,21 +19,23 @@ export interface JuzStart {
 }
 
 export interface QuranMeta {
+  riwayah: Riwayah;
   surahs: SurahMeta[];
-  /** Start position of each juz (index 0 = juz 1), as published by the source. */
+  /** Start position of each juz in this edition's own numbering. */
   juzStarts: JuzStart[];
 }
 
 export interface Ayah {
   key: AyahKey;
-  /** Position in the mushaf, 1..6236. */
+  /** Position in the selected printed edition, starting at 1. */
   globalNumber: number;
   surahNumber: number;
   surahNameArabic: string;
   surahNameEnglish: string;
   ayahNumber: number;
   juz: number;
-  /** Arabic Uthmani text, exactly as returned by the source. */
+  riwayah: Riwayah;
+  /** Exact printed Uthmani text for this riwayah. */
   text: string;
 }
 
