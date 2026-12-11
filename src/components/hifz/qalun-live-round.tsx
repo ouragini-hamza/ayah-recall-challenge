@@ -3,7 +3,8 @@ import { Loader2, Mic, Square } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import type { AssessmentResult } from "@/lib/assessment/adapter";
+import type { AssessmentResult, WordMistake } from "@/lib/assessment/adapter";
+import { judgeQalunLiveText } from "@/lib/assessment/qalun-live-judge";
 import { quranLab } from "@/lib/assessment/quranlab";
 import type { RawObservation } from "@/lib/assessment/quranlab-inference";
 import type { Ayah } from "@/lib/quran/types";
@@ -28,10 +29,10 @@ function describe(error: unknown) {
  * Quran Lab's published expected-unit reference and calibration are Hafs-only.
  * Never compare a Qalun take with Hafs units or emit guessed correction marks.
  */
-export function QalunLiveRound({ ayahs, onDone }: QalunLiveRoundProps) {
+export function QalunLiveRound({ ayahs, promptWords, onDone }: QalunLiveRoundProps) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [error, setError] = useState<string | null>(null);
-  const [heardText, setHeardText] = useState("");
+  const [heardText, setHeardText] = useState("");\n  const [candidates, setCandidates] = useState<WordMistake[]>([]);
   const [elapsedMs, setElapsedMs] = useState(0);
   const sessionRef = useRef<TajweedSession | null>(null);
   const modelRef = useRef<TajweedModel | null>(null);
