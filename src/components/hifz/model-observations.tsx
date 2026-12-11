@@ -1,7 +1,7 @@
 import type { RawObservation } from "@/lib/assessment/quranlab-inference";
 import { format, useStrings } from "@/lib/i18n";
 
-export function ModelObservations({ observation }: { observation: RawObservation }) {
+export function ModelObservations({ observation, riwayah = "hafs" }: { observation: RawObservation; riwayah?: "hafs" | "qalun" }) {
   const t = useStrings();
   return (
     <details className="mt-4 border-t border-border pt-3 text-sm">
@@ -9,7 +9,15 @@ export function ModelObservations({ observation }: { observation: RawObservation
         {t.quranlab.observations}
       </summary>
       <div className="mt-3 grid min-w-0 gap-3">
-        <p className="text-muted-foreground">{t.quranlab.notCorrections}</p>
+        {riwayah === "qalun" ? (
+          <div lang="ar" dir="rtl" className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm leading-7 text-foreground">
+            <p className="font-semibold">وضع التدريب برواية قالون</p>
+            <p>يعرض هذا القسم الأصوات التي تعرّف عليها TajweedFormer V4 من تسجيلك فقط. لا توجد حالياً سلسلة أصوات مرجعية ولا عتبات معايرة معتمدة لقالون، لذلك لن نلوّن الكلمات على أنها أخطاء ولن نحسب درجة آلية.</p>
+            <p className="mt-2 text-xs text-muted-foreground">يمكنك مراجعة التلاوة وتقييم حفظك بنفسك. لا تُعامل مخرجات النموذج كحكم على صحة القراءة.</p>
+          </div>
+        ) : (
+          <p className="text-muted-foreground">{t.quranlab.notCorrections}</p>
+        )}
         <p className="text-xs text-muted-foreground">{t.quranlab.caution}</p>
         <p dir="ltr" className="break-words rounded-md bg-muted p-3 font-mono">
           {observation.text || t.quranlab.noTokens}
@@ -50,11 +58,13 @@ export function ModelObservations({ observation }: { observation: RawObservation
             </tbody>
           </table>
         </div>
-        <p className="text-xs text-muted-foreground">
-          {observation.capture.reference
-            ? `Expected sounds loaded for ${observation.capture.reference.length} ayah(s).`
-            : `Expected sounds not loaded: ${observation.capture.referenceError ?? "unknown"}`}
-        </p>
+        {riwayah === "hafs" && (
+          <p className="text-xs text-muted-foreground">
+            {observation.capture.reference
+              ? `Expected sounds loaded for ${observation.capture.reference.length} ayah(s).`
+              : `Expected sounds not loaded: ${observation.capture.referenceError ?? "unknown"}`}
+          </p>
+        )}
         <button
           type="button"
           className="w-fit rounded-md border border-border px-3 py-1.5 text-sm font-medium text-primary hover:bg-muted"
@@ -85,6 +95,7 @@ export function ModelObservations({ observation }: { observation: RawObservation
             ))}
           </div>
         </details>
+        {riwayah === "hafs" && (
         <details>
           <summary className="cursor-pointer">Tajweed reference data (Quran Lab 4.1)</summary>
           <p className="mt-2 text-xs text-muted-foreground">
@@ -109,6 +120,8 @@ export function ModelObservations({ observation }: { observation: RawObservation
             </pre>
           )}
         </details>
+        )}
+        {riwayah === "hafs" && (
         <details>
           <summary className="cursor-pointer">{t.quranlab.calibration}</summary>
           <p className="mt-2 text-xs text-muted-foreground">{t.quranlab.limits}</p>
@@ -121,6 +134,7 @@ export function ModelObservations({ observation }: { observation: RawObservation
               : t.quranlab.calibrationMissing}
           </pre>
         </details>
+        )}
       </div>
     </details>
   );

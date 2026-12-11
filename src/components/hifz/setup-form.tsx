@@ -1,4 +1,4 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { AlertCircle, ArrowRight, Loader2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -7,14 +7,21 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { LIMITS, validateSettings } from "@/lib/exam/range";
 import { describeRange } from "@/lib/format";
 import { format, useStrings } from "@/lib/i18n";
 import { loadRangeAyahs } from "@/lib/quran/service";
-import type { QuranMeta, RangeSelection, VersePosition } from "@/lib/quran/types";
+import { quranMetaQuery } from "@/lib/quran/queries";
+import type { QuranMeta, RangeSelection, Riwayah, VersePosition } from "@/lib/quran/types";
 import { useSession } from "@/lib/session/session-context";
 import type { ExamSettings, RecitationMode } from "@/lib/session/types";
 import { NumberStepper } from "./number-stepper";
@@ -23,6 +30,7 @@ import { validationMessage } from "./validation-message";
 const LAST_SETTINGS_KEY = "hifz-challenge:last-settings:v1";
 
 interface FormState {
+  riwayah: Riwayah;
   kind: "juz" | "surah";
   startJuz: number;
   endJuz: number;
@@ -35,6 +43,7 @@ interface FormState {
 }
 
 const DEFAULTS: FormState = {
+  riwayah: "hafs",
   kind: "juz",
   startJuz: 1,
   endJuz: 2,
@@ -57,6 +66,8 @@ export function SetupForm({ meta }: { meta: QuranMeta }) {
   const navigate = useNavigate();
   const { startSession } = useSession();
   const [form, setForm] = useState<FormState>(DEFAULTS);
+  const editionQuery = useQuery(quranMetaQuery(form.riwayah));
+  const activeMeta = editionQuery.data ?? (form.riwayah === "hafs" ? meta : null);
 
   useEffect(() => {
     try {
@@ -70,33 +81,67 @@ export function SetupForm({ meta }: { meta: QuranMeta }) {
   const update = (patch: Partial<FormState>) => setForm((f) => ({ ...f, ...patch }));
   const range = toRange(form);
   const validation = useMemo(
-    () => validateSettings({ range, rounds: form.rounds, ayahsPerRound: form.ayahsPerRound }, meta),
+    () =>
+      activeMeta
+        ? validateSettings(
+            { range, rounds: form.rounds, ayahsPerRound: form.ayahsPerRound },
+            activeMeta,
+          )
+        : { ok: false, issues: [], available: 0, distinctStarts: 0 },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [JSON.stringify(form), meta],
+    [JSON.stringify(form), activeMeta],
   );
-  const willRepeat =
-    validation.ok && form.avoidRepeats && validation.distinctStarts < form.rounds;
+  const willRepeat = validation.ok && form.avoidRepeats && validation.distinctStarts < form.rounds;
 
   const start = useMutation({
     mutationFn: async () => {
+      if (!activeMeta) throw new Error("The selected Quran edition is still loading.");
       const settings: ExamSettings = {
+        riwayah: form.riwayah,
         range,
         rounds: form.rounds,
         ayahsPerRound: form.ayahsPerRound,
         avoidRepeats: form.avoidRepeats,
         mode: form.mode,
       };
-      const ayahs = await loadRangeAyahs(range, meta);
+      const ayahs = await loadRangeAyahs(range, activeMeta);
       return { settings, ayahs };
     },
     onSuccess: ({ settings, ayahs }) => {
       window.localStorage.setItem(LAST_SETTINGS_KEY, JSON.stringify(form));
-      startSession(settings, ayahs, describeRange(settings.range, meta));
+      if (!activeMeta) return;
+      startSession(settings, ayahs, describeRange(settings.range, activeMeta));
       navigate({ to: "/exam" });
     },
   });
 
-  const surahItems = meta.surahs.map((s) => (
+  if (!activeMeta) {
+    return (
+      <div
+        className="rounded-2xl border border-border bg-card p-6 text-sm text-muted-foreground"
+        role="status"
+      >
+        {editionQuery.isError ? (
+          <>
+            <p className="font-medium text-destructive">{t.setup.metaError}</p>
+            <p className="mt-2">{editionQuery.error.message}</p>
+            <Button
+              type="button"
+              variant="outline"
+              className="mt-4"
+              onClick={() => editionQuery.refetch()}
+            >
+              {t.common.retry}
+            </Button>
+          </>
+        ) : (
+          t.setup.riwayahLoading
+        )}
+      </div>
+    );
+  }
+
+  const surahItems = activeMeta.surahs.map((s) => (
     <SelectItem key={s.number} value={String(s.number)}>
       <span className="tabular-nums text-muted-foreground">{s.number}.</span> {s.nameEnglish}
       <span lang="ar" className="ms-2 font-arabic text-muted-foreground">
@@ -105,11 +150,11 @@ export function SetupForm({ meta }: { meta: QuranMeta }) {
     </SelectItem>
   ));
 
-  const juzItems = meta.juzStarts.map((j) => (
+  const juzItems = activeMeta.juzStarts.map((j) => (
     <SelectItem key={j.juz} value={String(j.juz)}>
       Juz {j.juz}
       <span className="ms-2 text-xs text-muted-foreground">
-        from {meta.surahs[j.surah - 1]?.nameEnglish} {j.surah}:{j.ayah}
+        from {activeMeta.surahs[j.surah - 1]?.nameEnglish} {j.surah}:{j.ayah}
       </span>
     </SelectItem>
   ));
@@ -126,11 +171,51 @@ export function SetupForm({ meta }: { meta: QuranMeta }) {
       }}
     >
       <div className="grid gap-6">
+        <section className={sectionCls} aria-labelledby="riwayah-title">
+          <h2 id="riwayah-title" className={sectionTitle}>
+            {t.setup.riwayahTitle}
+          </h2>
+          <RadioGroup
+            value={form.riwayah}
+            onValueChange={(value) =>
+              update({
+                riwayah: value as Riwayah,
+                kind: "juz",
+                startJuz: 1,
+                endJuz: 2,
+                start: { surah: 2, ayah: 1 },
+                end: { surah: 2, ayah: 141 },
+              })
+            }
+            className="mt-4 grid gap-3 sm:grid-cols-2"
+          >
+            {(
+              [
+                ["hafs", t.setup.hafsLabel],
+                ["qalun", t.setup.qalunLabel],
+              ] as const
+            ).map(([value, label]) => (
+              <Label
+                key={value}
+                htmlFor={`riwayah-${value}`}
+                className="flex cursor-pointer items-center gap-3 rounded-xl border border-border p-4 font-normal transition-colors has-[[data-state=checked]]:border-primary has-[[data-state=checked]]:bg-accent"
+              >
+                <RadioGroupItem id={`riwayah-${value}`} value={value} />
+                <span className="text-sm font-medium">{label}</span>
+              </Label>
+            ))}
+          </RadioGroup>
+          <p className="mt-3 text-xs text-muted-foreground">{t.setup.riwayahNote}</p>
+        </section>
         <section className={sectionCls} aria-labelledby="range-title">
           <h2 id="range-title" className={sectionTitle}>
             {t.setup.rangeTitle}
           </h2>
-          <Tabs value={form.kind} onValueChange={(v) => update({ kind: v as FormState["kind"] })} className="mt-4">
+          <Tabs
+            value={form.kind}
+            onValueChange={(v) => update({ kind: v as FormState["kind"] })}
+            className="mt-4"
+          >
             <TabsList className="grid w-full grid-cols-2 sm:w-auto sm:inline-grid">
               <TabsTrigger value="juz">{t.setup.byJuz}</TabsTrigger>
               <TabsTrigger value="surah">{t.setup.bySurah}</TabsTrigger>
@@ -141,7 +226,10 @@ export function SetupForm({ meta }: { meta: QuranMeta }) {
             <div className="mt-5 grid gap-4 sm:grid-cols-2">
               <div className="grid gap-2">
                 <Label htmlFor="start-juz">{t.setup.fromJuz}</Label>
-                <Select value={String(form.startJuz)} onValueChange={(v) => update({ startJuz: Number(v) })}>
+                <Select
+                  value={String(form.startJuz)}
+                  onValueChange={(v) => update({ startJuz: Number(v) })}
+                >
                   <SelectTrigger id="start-juz" className="h-11">
                     <SelectValue />
                   </SelectTrigger>
@@ -150,7 +238,10 @@ export function SetupForm({ meta }: { meta: QuranMeta }) {
               </div>
               <div className="grid gap-2">
                 <Label htmlFor="end-juz">{t.setup.toJuz}</Label>
-                <Select value={String(form.endJuz)} onValueChange={(v) => update({ endJuz: Number(v) })}>
+                <Select
+                  value={String(form.endJuz)}
+                  onValueChange={(v) => update({ endJuz: Number(v) })}
+                >
                   <SelectTrigger id="end-juz" className="h-11">
                     <SelectValue />
                   </SelectTrigger>
@@ -163,7 +254,7 @@ export function SetupForm({ meta }: { meta: QuranMeta }) {
             <div className="mt-5 grid gap-5">
               {(["start", "end"] as const).map((which) => {
                 const pos = form[which];
-                const max = meta.surahs[pos.surah - 1]?.ayahCount ?? 1;
+                const max = activeMeta.surahs[pos.surah - 1]?.ayahCount ?? 1;
                 return (
                   <div key={which} className="grid gap-3 sm:grid-cols-[1fr_7rem]">
                     <div className="grid gap-2">
@@ -174,7 +265,7 @@ export function SetupForm({ meta }: { meta: QuranMeta }) {
                         value={String(pos.surah)}
                         onValueChange={(v) => {
                           const surah = Number(v);
-                          const count = meta.surahs[surah - 1]?.ayahCount ?? 1;
+                          const count = activeMeta.surahs[surah - 1]?.ayahCount ?? 1;
                           update({ [which]: { surah, ayah: which === "start" ? 1 : count } });
                         }}
                       >
@@ -186,7 +277,8 @@ export function SetupForm({ meta }: { meta: QuranMeta }) {
                     </div>
                     <div className="grid gap-2">
                       <Label htmlFor={`${which}-ayah`}>
-                        {t.setup.ayahNumber} <span className="text-muted-foreground">(1–{max})</span>
+                        {t.setup.ayahNumber}{" "}
+                        <span className="text-muted-foreground">(1–{max})</span>
                       </Label>
                       <Input
                         id={`${which}-ayah`}
@@ -198,7 +290,10 @@ export function SetupForm({ meta }: { meta: QuranMeta }) {
                         value={Number.isFinite(pos.ayah) ? pos.ayah : ""}
                         onChange={(e) =>
                           update({
-                            [which]: { ...pos, ayah: e.target.value === "" ? NaN : Number(e.target.value) },
+                            [which]: {
+                              ...pos,
+                              ayah: e.target.value === "" ? NaN : Number(e.target.value),
+                            },
                           })
                         }
                       />
@@ -293,34 +388,47 @@ export function SetupForm({ meta }: { meta: QuranMeta }) {
 
       <aside className="lg:sticky lg:top-24 lg:self-start">
         <div className="relative overflow-hidden rounded-2xl bg-hero p-6 text-primary-foreground shadow-elevated">
-          <div className="pointer-events-none absolute inset-0 bg-geometric opacity-60" aria-hidden="true" />
+          <div
+            className="pointer-events-none absolute inset-0 bg-geometric opacity-60"
+            aria-hidden="true"
+          />
           <div className="relative">
             <h2 className="font-display text-2xl font-semibold">{t.setup.summaryTitle}</h2>
             <dl className="mt-5 grid gap-4 text-sm">
               <div>
                 <dt className="text-primary-foreground/70">{t.setup.summaryRange}</dt>
-                <dd className="mt-0.5 font-display text-xl">{validation.available > 0 ? describeRange(range, meta) : "—"}</dd>
+                <dd className="mt-0.5 font-display text-xl">
+                  {validation.available > 0 ? describeRange(range, activeMeta) : "—"}
+                </dd>
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <dt className="text-primary-foreground/70">{t.setup.summaryAvailable}</dt>
-                  <dd className="mt-0.5 font-display text-3xl tabular-nums">{validation.available || "—"}</dd>
+                  <dd className="mt-0.5 font-display text-3xl tabular-nums">
+                    {validation.available || "—"}
+                  </dd>
                 </div>
                 <div>
                   <dt className="text-primary-foreground/70">{t.setup.summaryTotal}</dt>
                   <dd className="mt-0.5 font-display text-3xl tabular-nums text-gold">
-                    {Number.isFinite(form.rounds * form.ayahsPerRound) ? form.rounds * form.ayahsPerRound : "—"}
+                    {Number.isFinite(form.rounds * form.ayahsPerRound)
+                      ? form.rounds * form.ayahsPerRound
+                      : "—"}
                   </dd>
                 </div>
               </div>
               <p className="text-xs text-primary-foreground/70">
-                {Number.isFinite(form.rounds) ? form.rounds : "—"} × {Number.isFinite(form.ayahsPerRound) ? form.ayahsPerRound : "—"}{" "}
-                {t.common.ayahs} · {t.setup.summaryStarts}: {validation.distinctStarts || "—"}
+                {Number.isFinite(form.rounds) ? form.rounds : "—"} ×{" "}
+                {Number.isFinite(form.ayahsPerRound) ? form.ayahsPerRound : "—"} {t.common.ayahs} ·{" "}
+                {t.setup.summaryStarts}: {validation.distinctStarts || "—"}
               </p>
             </dl>
 
             {validation.issues.length > 0 && (
-              <ul className="mt-5 grid gap-2 rounded-xl bg-card p-3 text-sm text-destructive" role="alert">
+              <ul
+                className="mt-5 grid gap-2 rounded-xl bg-card p-3 text-sm text-destructive"
+                role="alert"
+              >
                 {validation.issues.map((issue, i) => (
                   <li key={i} className="flex gap-2">
                     <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
@@ -340,7 +448,13 @@ export function SetupForm({ meta }: { meta: QuranMeta }) {
               </p>
             )}
 
-            <Button type="submit" variant="gold" size="xl" className="mt-6 w-full" disabled={!validation.ok || start.isPending}>
+            <Button
+              type="submit"
+              variant="gold"
+              size="xl"
+              className="mt-6 w-full"
+              disabled={!validation.ok || start.isPending || editionQuery.isFetching}
+            >
               {start.isPending ? (
                 <>
                   <Loader2 className="animate-spin" /> {t.setup.starting}

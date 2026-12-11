@@ -21,7 +21,8 @@ export const Route = createFileRoute("/")({
       { property: "og:title", content: "Hifz Challenge — اختبار الحفظ" },
       {
         property: "og:description",
-        content: "Random-start Quran memorization tests with recording, review and self-assessment.",
+        content:
+          "Random-start Quran memorization tests with recording, review and self-assessment.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -32,7 +33,7 @@ export const Route = createFileRoute("/")({
 
 function PracticePage() {
   const t = useStrings();
-  const meta = useQuery(quranMetaQuery);
+  const meta = useQuery(quranMetaQuery("hafs"));
 
   return (
     <div className="mx-auto max-w-5xl px-4 pb-16 pt-10 sm:px-6 sm:pt-14">
@@ -44,7 +45,9 @@ function PracticePage() {
           <h1 className="mt-2 font-display text-5xl font-semibold leading-[1.05] text-primary-deep sm:text-6xl">
             {t.setup.heroTitle}
           </h1>
-          <p className="mt-4 max-w-xl text-base text-muted-foreground sm:text-lg">{t.setup.heroBody}</p>
+          <p className="mt-4 max-w-xl text-base text-muted-foreground sm:text-lg">
+            {t.setup.heroBody}
+          </p>
         </div>
         <details className="group rounded-2xl border border-border bg-card p-5 shadow-soft open:shadow-elevated">
           <summary className="flex cursor-pointer list-none items-center gap-3 font-medium text-primary-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md">
@@ -71,7 +74,11 @@ function PracticePage() {
       </div>
 
       {meta.isPending ? (
-        <div className="grid gap-6 lg:grid-cols-[1fr_20rem]" aria-busy="true" aria-label={t.common.loading}>
+        <div
+          className="grid gap-6 lg:grid-cols-[1fr_20rem]"
+          aria-busy="true"
+          aria-label={t.common.loading}
+        >
           <div className="grid gap-6">
             <Skeleton className="h-56 rounded-2xl" />
             <Skeleton className="h-80 rounded-2xl" />
@@ -79,7 +86,10 @@ function PracticePage() {
           <Skeleton className="h-96 rounded-2xl" />
         </div>
       ) : meta.isError ? (
-        <div className="rounded-2xl border border-destructive/30 bg-destructive-soft p-8 text-center" role="alert">
+        <div
+          className="rounded-2xl border border-destructive/30 bg-destructive-soft p-8 text-center"
+          role="alert"
+        >
           <p className="font-display text-2xl text-destructive">{t.setup.metaError}</p>
           <p className="mt-2 text-sm text-muted-foreground">{meta.error.message}</p>
           <Button className="mt-5" onClick={() => meta.refetch()}>

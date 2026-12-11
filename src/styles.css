@@ -2,6 +2,13 @@
 @source "../src";
 @import "tw-animate-css";
 
+@font-face {
+  font-family: "KFGQPC Qalun Uthmanic";
+  src: url("https://text.quran.ws/files/fonts/UthmanicQaloun-v-3.0.ttf") format("truetype");
+  font-display: swap;
+}
+
+
 @custom-variant dark (&:is(.dark *));
 
 /*
@@ -286,4 +293,9 @@ h3 {
       transition-duration: 0.001ms !important;
     }
   }
+}
+
+/* Qalun uses Arabic Extended-B glyphs from its own King Fahd Complex font. */
+.quran-text-qalun {
+  font-family: "KFGQPC Qalun Uthmanic", var(--font-quran);
 }

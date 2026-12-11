@@ -86,6 +86,13 @@ export const wordDiffProvider: RecitationAssessmentProvider = {
   async assess({ audio, expected, signal }) {
     const providerId = "quran-asr-word-diff";
     if (!audio) return { status: "no_recording", providerId };
+    if (expected[0]?.riwayah === "qalun") {
+      return {
+        status: "error",
+        providerId,
+        message: "Automatic word comparison is not validated for Qalun.",
+      };
+    }
     const first = expected[0];
     if (!first) return { status: "error", providerId, message: "empty_passage" };
     try {
@@ -124,10 +131,15 @@ export const tajweedFormerProvider: RecitationAssessmentProvider = {
     if (!audio) return { status: "no_recording", providerId };
     if (!hasQuranLabKey()) return { status: "setup_needed", providerId };
     try {
-      const observation = await inferRecording(audio, signal, expected);
+      const riwayah = expected[0]?.riwayah ?? "hafs";
+      // Quran Lab V4 reference units and calibration are Hafs-only. For Qalun,
+      // run recognition but deliberately do not request or apply Hafs references.
+      const observation = await inferRecording(audio, signal, riwayah === "hafs" ? expected : []);
       const { capture } = observation;
       const first = expected[0];
-      if (!capture.reference || !first) return { status: "observed", providerId, observation };
+      if (riwayah !== "hafs" || !capture.reference || !first) {
+        return { status: "observed", providerId, observation };
+      }
       const promptWords = buildPromptExcerpt(first).words.split(/\s+/u).filter(Boolean).length;
       const { evidence, mistakes, method } = judgeFinal(
         expected,
