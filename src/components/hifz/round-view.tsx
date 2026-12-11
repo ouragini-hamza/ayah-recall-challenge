@@ -283,7 +283,7 @@ export function RoundView({ session, onFinishSession }: RoundViewProps) {
               </div>
             )}
             {round.assessment?.status === "observed" && (
-              <ModelObservations observation={round.assessment.observation} />
+              <ModelObservations observation={round.assessment.observation} riwayah={riwayah} />
             )}
             {recorder.audioUrl && (
               <div className="mt-5 grid gap-2">
