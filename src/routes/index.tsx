@@ -32,7 +32,7 @@ export const Route = createFileRoute("/")({
 
 function PracticePage() {
   const t = useStrings();
-  const meta = useQuery(quranMetaQuery);
+  const meta = useQuery(quranMetaQuery("hafs"));
 
   return (
     <div className="mx-auto max-w-5xl px-4 pb-16 pt-10 sm:px-6 sm:pt-14">
