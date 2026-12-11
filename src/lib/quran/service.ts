@@ -159,7 +159,8 @@ export async function fetchQuranMeta(riwayah: Riwayah = "hafs"): Promise<QuranMe
 
 /** Load a range using the selected edition's own numbering and juz boundaries. */
 export async function loadRangeAyahs(range: RangeSelection, meta: QuranMeta): Promise<Ayah[]> {
-  const edition = await fetchEdition(meta.riwayah);
+  const riwayah = meta.riwayah ?? "hafs";
+  const edition = await fetchEdition(riwayah);
   const { startGlobal, endGlobal } = rangeBounds(range, meta);
   const ayahs = edition.ayahs.filter(
     (ayah) => ayah.globalNumber >= startGlobal && ayah.globalNumber <= endGlobal,
@@ -167,7 +168,7 @@ export async function loadRangeAyahs(range: RangeSelection, meta: QuranMeta): Pr
   const expected = endGlobal - startGlobal + 1;
   if (ayahs.length !== expected) {
     throw new QuranSourceError(
-      `Expected ${expected} ayahs for this ${meta.riwayah} range but received ${ayahs.length}. Please try again.`,
+      `Expected ${expected} ayahs for this ${riwayah} range but received ${ayahs.length}. Please try again.`,
     );
   }
   return ayahs;
