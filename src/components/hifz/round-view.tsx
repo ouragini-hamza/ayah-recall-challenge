@@ -52,6 +52,8 @@ export function RoundView({ session, onFinishSession }: RoundViewProps) {
 
   const first = round?.ayahs[0];
   if (!round || !first) return null;
+  const riwayah = session.settings.riwayah ?? first.riwayah ?? "hafs";
+  const canUseHafsJudge = riwayah === "hafs";
   const prompt = buildPromptExcerpt(first);
   const promptWordCount = prompt.words.split(/\s+/u).filter(Boolean).length;
   const roundElapsed =
@@ -98,7 +100,7 @@ export function RoundView({ session, onFinishSession }: RoundViewProps) {
         <div className="pointer-events-none absolute inset-0 bg-geometric opacity-50" aria-hidden="true" />
         <div className="relative">
           <p className="text-xs font-medium uppercase tracking-[0.25em] text-gold">{t.exam.beginFrom}</p>
-          <p lang="ar" dir="rtl" className="quran-text mt-6 text-4xl sm:text-5xl md:text-6xl">
+          <p lang="ar" dir="rtl" className={cn("quran-text mt-6 text-4xl sm:text-5xl md:text-6xl", riwayah === "qalun" && "quran-text-qalun")}>
             {prompt.words}
             {prompt.truncated && <span className="text-gold"> …</span>}
           </p>
@@ -129,13 +131,13 @@ export function RoundView({ session, onFinishSession }: RoundViewProps) {
         </div>
       </section>}
 
-      {!submitted && continuous && (
+      {!submitted && continuous && canUseHafsJudge && (
         <label className="flex w-fit items-center gap-2 text-sm text-muted-foreground">
           <input type="checkbox" checked={live} onChange={(e) => toggleLive(e.target.checked)} />
           Live correction (beta): words appear as you recite them
         </label>
       )}
-      {!submitted && continuous && live && (
+      {!submitted && continuous && !canUseHafsJudge && (\n        <p lang="en" className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm text-muted-foreground">{t.quranlab.qalunObservationOnly}</p>\n      )}\n      {!submitted && continuous && live && canUseHafsJudge && (
         <LiveRound
           key={round.index}
           ayahs={round.ayahs}
@@ -143,7 +145,7 @@ export function RoundView({ session, onFinishSession }: RoundViewProps) {
           onDone={(assessment, ms) => submitRound(round.index, { recordingMs: ms, hadRecording: false, assessment })}
         />
       )}
-      {!submitted && !(continuous && live) && (
+      {!submitted && !(continuous && live && canUseHafsJudge) && (
         <>
           {continuous ? (
             <RecorderPanel recorder={recorder} locked={submitting} />
