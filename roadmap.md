@@ -1,12 +1,14 @@
-# Correction experience
-- [x] Complete official Step 1 sign-in using the uploaded setup prompt; assistant authorization saved outside the project with owner-only access. GET /v1/setup confirms a personal workspace with no organisations; no key was copied into project configuration.
-- [x] User approved SDK 4.0 migration, always-on anonymous analytics and learner-controlled recording sharing; implement only the SDK's official consent behavior.
-- [ ] Complete official setup/check conclusion, sample-clip inference and client.diagnose(): read-only GET /v1/setup/check?mark=0 returned verified=false, registered=false, declaration=false and no apps. Remaining steps await the privacy/migration decision; no launch or audio correction has been verified.
-- [ ] Resolve existing verification failures: correction fixture expects offsets 9–16 but source word is at 8–15; lint currently reports formatting errors. Production build has not been verified in this pass.
-- [ ] Integrate official browser SDK loader and real post-recording inference; keep unaligned observations separate from corrections.
-- [ ] Add SDK setup/loading/error/privacy UX and runtime reference/calibration availability.
-- [ ] Test loader/inference lifecycle and verify existing recording, review, history, and mobile layout.
-- [x] Verify official TajweedFormer SDK access and reliable reference alignment support (access required; current documented reference unavailable).
-- [x] Add typed source-anchored correction contract, validation/mapping, and tests.
-- [x] Integrate accessible inline correction review into existing rounds and history; preserve manual fallback.
-- [ ] Verify recording-to-review-to-next-round flow, mobile behavior, tests, lint, and preview checks.
+# Quran Lab setup
+- [x] Read and integrity-check official skill 3.1.35 and web/sharing/engine/setup references.
+- [x] Exchange uploaded authorization; assistant sign-in is owner-readable outside the project; personal workspace has no organisations.
+- [x] Confirm existing development key permits the preview and localhost; preserve it. Existing production key already lists preview and production HTTPS origins.
+- [x] Move existing browser keys to ignored local environment files; remove the value from tracked .env without rotating either key. Production deployment must supply VITE_QURANLAB_KEY separately.
+- [x] Run existing full suite: 14 files, 138 tests passed. These do not establish model accuracy or official engine compliance.
+- [ ] Activate official skill and record its setup note.
+- [ ] SDK 4.1.0 upgrade approved; install and verify.
+- [ ] Official whole-take engine replacement approved; preserve recording/review/manual flow and test the official vectors.
+- [ ] Official sharing integration: current code forces sharing off, contrary to the current official consent workflow; correct with the approved SDK/engine work, without a custom audio upload.
+- [ ] Finish sample-clip inference and client.diagnose in the real browser.
+- [ ] Complete truthful portal declaration, existing app icon upload when available, and final setup/check after launch.
+- [ ] Check lint and preview build signal; production build/typecheck are harness-managed, not manually run.
+- [ ] Verify recording, per-round review, next round, history, and mobile layout after approved changes; preserve existing manual assessment and in-memory audio.

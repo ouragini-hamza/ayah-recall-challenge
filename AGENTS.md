@@ -27,4 +27,16 @@
 - Raw model output (`RawObservation`) stays in the live session only and is excluded from local history; the UI offers a JSON download (no audio) for tuning the judge.
 
 - Never infer the model version from the npm SDK version. Display the exact `model.version` returned at runtime. The project is on SDK 4.0.2 (pinned).
-- A web key is public by design but origin-restricted. Read it only from `VITE_QURANLAB_KEY`; it lives in the committed `.env` (Lovable requires VITE_ values in .env files, not secrets). Never put a desktop key there.
+- Browser keys are origin-restricted and read only from `VITE_QURANLAB_KEY` in ignored `.env.local` (development) or `.env.production.local` (production); deployment must supply the production variable separately so credentials are never committed. Never put a desktop key in browser configuration.
+
+
+<!-- quranlab-sdk:begin -->
+## Quran Lab SDK
+This project uses Quran Lab's TajweedFormer SDK. Skill: https://sdk.quranlab.ai/skills/quranlab-sdk/SKILL.md, version 3.1.35, installed at .agents/skills/quranlab-sdk/SKILL.md.
+Any judgement of a recitation in this project (a mistake shown, a highlight, a score) is built on the documented engine of https://sdk.quranlab.ai/skills/quranlab-sdk/ref/engine.md, read before any change to it, and passes that page's engine vectors in the project's tests; what it adds to catch more (the model's other heads) is measured on correct recitation first: never a diff of decoded text or tokens against the ayah, never calibration thresholds in code, never an added head or threshold nobody measured, never an LLM or another model judging the audio or the text, never words that sound like a religious ruling.
+Before any change that touches the Quran Lab SDK, fetch https://api.quranlab.ai/v1/sdk/latest and compare the `version` of each platform this project uses (android, apple, web, c) with the version pinned in its build files. If a newer one exists, tell the developer in one line (version, `summary`, `severity`) and offer to upgrade as the skill's Update mode says; never upgrade without their yes. A `required` severity goes first, stated plainly.
+The skill keeps itself current by one rule, its first section ("Before anything else"): at most once a day before work that touches the Quran Lab SDK, and at once when Quran Lab's API says `skill_version.outdated` or the developer asks, compare the version above with https://sdk.quranlab.ai/skills/quranlab-sdk/VERSION and, when that is newer, replace the skill at .agents/skills/quranlab-sdk/SKILL.md from https://sdk.quranlab.ai/skills/quranlab-sdk/manifest.json (that address only, each file checked against its SHA-256), update this block, and tell the developer in one line. With a stored Quran Lab sign-in, GET https://api.quranlab.ai/v1/assistant/updates once per session also says whether a newer model version is available: tell the developer, change nothing without their yes (the skill's "The model the app is served").
+<!-- quranlab-sdk:end -->
+
+## Quran Lab setup verification
+- The pre-existing live/unit-diff/word-readout judge is not yet verified against the official engine vectors; preserve it until the owner approves replacement, and never describe existing unit tests as model-accuracy verification.
