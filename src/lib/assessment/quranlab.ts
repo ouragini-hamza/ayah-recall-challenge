@@ -1,6 +1,16 @@
 import type { TajweedClient, TajweedModel } from "@quran-lab/tajweedformer";
 
-export type QuranLabError = "missing_key" | "origin_denied" | "offline" | "unsupported" | "download" | "storage" | "interrupted" | "inference";
+export type QuranLabError =
+  | "missing_key"
+  | "origin_denied"
+  | "offline"
+  | "unsupported"
+  | "download"
+  | "storage"
+  | "interrupted"
+  | "mic_denied"
+  | "mic_unavailable"
+  | "inference";
 export type QuranLabState =
   | { status: "idle" }
   | { status: "loading"; cached: boolean | null }
@@ -15,6 +25,8 @@ export function classifyQuranLabError(error: unknown): QuranLabError {
   if (code === "download_failed" || code === "model_missing" || code === "model_unavailable") return "download";
   if (code === "storage_full" || code === "storage_failed") return "storage";
   if (code === "cancelled" || code === "interrupted") return "interrupted";
+  if (code === "microphone_denied") return "mic_denied";
+  if (code === "microphone_unavailable") return "mic_unavailable";
   return "inference";
 }
 

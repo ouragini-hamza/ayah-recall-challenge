@@ -1,3 +1,5 @@
+import { useEffect, useRef } from "react";
+
 import { normalizeWord } from "@/lib/assessment/arabic";
 import { sourceWords, type AlignedAyahEvidence } from "@/lib/assessment/corrections";
 import type { Ayah } from "@/lib/quran/types";
@@ -25,6 +27,10 @@ interface LivePassageProps {
   rereading?: readonly WordRef[];
   /** Words the learner revealed with the help button; shown even though they were not recited. */
   hinted?: readonly HintedWord[];
+  /** True while active speech or unsettled trailing sounds are being tracked. */
+  active?: boolean;
+  /** True when every real word of the passage has been revealed. */
+  completed?: boolean;
 }
 
 /** The passage as it is being recited: only words already said are shown, each marked as it is judged. */
@@ -35,10 +41,36 @@ export function LivePassage({
   blocked = [],
   rereading = [],
   hinted = [],
+  active = false,
+  completed = false,
 }: LivePassageProps) {
   const hintKeys = new Set(hinted.map((h) => `${h.ayahIndex}:${h.wordIndex}`));
   const blockedKeys = new Set(blocked.map((b) => `${b.ayahIndex}:${b.wordIndex}`));
   const rereadKeys = new Set(rereading.map((b) => `${b.ayahIndex}:${b.wordIndex}`));
+  const firstBlocked = blocked[0];
+  const activeEdgeRef = useRef<HTMLSpanElement | null>(null);
+  const progressSignature = `${revealedUntil.join(",")}|${blocked.length}|${hinted.length}|${active ? 1 : 0}`;
+
+  useEffect(() => {
+    activeEdgeRef.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+  }, [progressSignature]);
+
+  const showCursor = active && !completed && blocked.length === 0;
+  // Find the first ayah whose last real word has not been revealed yet.
+  let cursorAyah = ayahs.length - 1;
+  for (let a = 0; a < ayahs.length; a++) {
+    const tokens = sourceWords(ayahs[a]!.text);
+    let lastReal = -1;
+    tokens.forEach((token, index) => {
+      if (normalizeWord(token.text).length > 0) lastReal = index;
+    });
+    const until = revealedUntil[a] ?? 0;
+    if (lastReal >= 0 && until <= lastReal) {
+      cursorAyah = a;
+      break;
+    }
+  }
+
   return (
     <p lang="ar" dir="rtl" className="quran-text text-3xl leading-[2.6] sm:text-4xl">
       {ayahs.map((ayah, ayahIndex) => {
@@ -53,13 +85,16 @@ export function LivePassage({
           <span key={ayah.key}>
             {tokens.map((token, index) => {
               const isHint = hintKeys.has(`${ayahIndex}:${index}`);
+              const isFirstBlocked =
+                firstBlocked?.ayahIndex === ayahIndex && firstBlocked?.wordIndex === index;
               if (blockedKeys.has(`${ayahIndex}:${index}`) && !isHint)
                 return (
                   <span
                     key={index}
+                    ref={isFirstBlocked ? activeEdgeRef : undefined}
                     role="img"
                     aria-label="كلمة نُطقت خطأ"
-                    className="mx-1 inline-block h-[1em] border-b-4 border-destructive align-baseline"
+                    className="mx-1 inline-block h-[1em] animate-pulse border-b-4 border-destructive align-baseline"
                     style={{ width: `${Math.max(1.6, [...token.text].length * 0.32)}em` }}
                   />
                 );
@@ -68,9 +103,11 @@ export function LivePassage({
                 index < until
                   ? issues.find((i) => index >= i.wordSpan.start && index < i.wordSpan.end)
                   : undefined;
+              const isEdgeWord = !showCursor && blocked.length === 0 && index === until - 1;
               const word = (
                 <span
                   key={index}
+                  ref={isEdgeWord ? activeEdgeRef : undefined}
                   title={isHint ? "كلمة كشفتَها بزرّ المساعدة" : undefined}
                   tabIndex={issue ? 0 : undefined}
                   className={cn(
@@ -104,6 +141,17 @@ export function LivePassage({
             })}
             {until > lastReal && lastReal >= 0 && (
               <span className="text-gold">﴿{arabicNumber(ayah.ayahNumber)}﴾ </span>
+            )}
+            {showCursor && ayahIndex === cursorAyah && (
+              <span
+                ref={activeEdgeRef}
+                aria-hidden="true"
+                className="mx-1 inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 align-middle"
+              >
+                <span className="size-1.5 animate-pulse rounded-full bg-primary" />
+                <span className="size-1.5 animate-pulse rounded-full bg-primary [animation-delay:150ms]" />
+                <span className="size-1.5 animate-pulse rounded-full bg-primary [animation-delay:300ms]" />
+              </span>
             )}
           </span>
         );

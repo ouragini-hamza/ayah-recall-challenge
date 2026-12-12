@@ -85,4 +85,24 @@ describe("LivePassage", () => {
     hover(wordNamed("ٱلْإِنسَٰنَ")!);
     expect(document.body.textContent).not.toContain("Incorrect word");
   });
+
+  it("shows a blocked word when the learner reveals it with a hint", () => {
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+    act(() => {
+      root!.render(
+        <LivePassage
+          ayahs={[ayah]}
+          revealedUntil={[0]}
+          evidence={[]}
+          blocked={[{ ayahIndex: 0, wordIndex: 0 }]}
+          hinted={[{ ayahIndex: 0, wordIndex: 0 }]}
+          active
+        />,
+      );
+    });
+    expect(wordNamed("خَلَقَ")).toBeDefined();
+    expect(document.querySelector('[aria-label="كلمة نُطقت خطأ"]')).toBeNull();
+  });
 });

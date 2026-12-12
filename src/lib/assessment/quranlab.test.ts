@@ -48,9 +48,11 @@ describe("Quran Lab loader", () => {
     expect(loader.snapshot()).toEqual({ status: "error", reason: "download" });
     await loader.load(); expect(create).toHaveBeenCalledTimes(1);
   });
-  it("maps origin rejection and offline errors without echoing SDK messages", () => {
+  it("maps origin rejection, offline, storage, and microphone errors without echoing SDK messages", () => {
     expect(classifyQuranLabError({ code: "server_rejected" })).toBe("origin_denied");
     expect(classifyQuranLabError({ code: "needs_connection" })).toBe("offline");
     expect(classifyQuranLabError({ code: "storage_failed" })).toBe("storage");
+    expect(classifyQuranLabError({ code: "microphone_denied" })).toBe("mic_denied");
+    expect(classifyQuranLabError({ code: "microphone_unavailable" })).toBe("mic_unavailable");
   });
 });

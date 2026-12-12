@@ -1,9 +1,10 @@
-import { ArrowRight, CheckCircle2, Eye, Flag, Loader2 } from "lucide-react";
+import { ArrowRight, CheckCircle2, Download, Eye, Flag, Loader2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { useRecorder } from "@/hooks/use-recorder";
 import { getAssessmentProvider } from "@/lib/assessment/adapter";
+import { downloadJson } from "@/lib/assessment/live-trace";
 import { buildPromptExcerpt } from "@/lib/exam/selection";
 import { formatDuration, passageReference } from "@/lib/format";
 import { useStrings } from "@/lib/i18n";
@@ -32,6 +33,7 @@ export function RoundView({ session, onFinishSession }: RoundViewProps) {
   const recorder = useRecorder();
   const [submitting, setSubmitting] = useState(false);
   const [now, setNow] = useState<number | null>(null);
+  const [liveTrace, setLiveTrace] = useState<unknown>(null);
   const abortRef = useRef<AbortController | null>(null);
   useEffect(() => () => { abortRef.current?.abort(); }, []);
   const [live, setLive] = useState(true);
@@ -140,7 +142,10 @@ export function RoundView({ session, onFinishSession }: RoundViewProps) {
           key={round.index}
           ayahs={round.ayahs}
           promptWords={promptWordCount}
-          onDone={(assessment, ms) => submitRound(round.index, { recordingMs: ms, hadRecording: false, assessment })}
+          onDone={(assessment, ms, trace) => {
+            setLiveTrace(trace ?? null);
+            submitRound(round.index, { recordingMs: ms, hadRecording: false, assessment });
+          }}
         />
       )}
       {!submitted && !(continuous && live) && (
@@ -202,6 +207,18 @@ export function RoundView({ session, onFinishSession }: RoundViewProps) {
               </div>
             )}
             {round.assessment?.status === "observed" && <ModelObservations observation={round.assessment.observation} />}
+            {liveTrace != null && (
+              <div className="mt-4">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => downloadJson(`live-take-${Date.now()}.json`, liveTrace)}
+                >
+                  <Download /> Download live take trace (JSON, no audio)
+                </Button>
+              </div>
+            )}
             {recorder.audioUrl && (
               <div className="mt-5 grid gap-2">
                 <p className="text-sm font-medium">{t.recorder.playback}</p>

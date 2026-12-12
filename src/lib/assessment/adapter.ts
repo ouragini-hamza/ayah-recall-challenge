@@ -11,6 +11,7 @@ import { hasQuranLabKey, QuranLabFailure, type QuranLabError } from "./quranlab"
 import { inferRecording, type RawObservation } from "./quranlab-inference";
 import { transcribeRecording } from "./transcriber";
 import { headSetFrom, judgeFinal, type JudgeMethod } from "./final-judge";
+import type { Preset } from "./word-readout";
 import { diffToEvidence, diffTranscript } from "./word-diff";
 
 export interface WordMistake {
@@ -36,6 +37,8 @@ export type AssessmentResult =
       corrections?: PassageCorrections;
       /** How the faults were found: Quran Lab's word readout, or the plain sound comparison. */
       method?: JudgeMethod;
+      /** Sensitivity preset used by the word readout. */
+      preset?: Preset;
       /** Raw model output, kept only in the live session (for the optional data download). */
       observation?: RawObservation;
     }

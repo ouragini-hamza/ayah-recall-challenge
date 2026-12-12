@@ -360,6 +360,33 @@ describe("applyWordReadout (An-Nahl 16:59, real learner sounds as synthetic audi
       expect(acc.usable).toBe(false);
       expect(acc.headSet()).toBeNull();
     });
+
+    it("ignores empty silence chunks without losing accumulated heads", () => {
+      const post = audio(said(0, 1), vocab.length);
+      const empty = { frames: 0, classes: post.classes, frameMs: 40, values: [] };
+      const acc = new HeadAccumulator();
+      acc.add(null, null, 0);
+      acc.add(chunk(post), chunk(post), post.frames);
+      acc.add(empty, empty, post.frames);
+      expect(acc.usable).toBe(true);
+      expect(acc.headSet()?.logProbs.frames).toBe(post.frames);
+    });
+
+    it("passes the chosen sensitivity preset through judgeLive", () => {
+      const heard = said(0, 3);
+      // Word 3 vowel swapped in the audio posteriors so its readout score (~10 nats) sits between strict and beginner.
+      const spoken = [...said(0, 2), ...said(3, 3).map((id) => (id === 32 ? 31 : id))];
+      const post = audio(spoken, vocab.length, 3, 0.7);
+      const acc = new HeadAccumulator();
+      acc.add(chunk(post), chunk(post), post.frames);
+      const cal = { word: { presets: { beginner: { tau: 20 }, strict: { tau: 1 } } } };
+      const strict = judgeLive([ayah], run(heard), 0, acc, cal, post.frames * 40, undefined, 0, "strict");
+      const beginner = judgeLive([ayah], run(heard), 0, acc, cal, post.frames * 40, undefined, 0, "beginner");
+      expect(strict.faulty).toContain("0:3");
+      expect(strict.blocked).toEqual([{ ayahIndex: 0, wordIndex: 3 }]);
+      expect(beginner.faulty).toEqual([]);
+      expect(beginner.blocked).toEqual([]);
+    });
   });
 
   it("returns null without usable heads so callers can fall back", () => {

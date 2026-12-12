@@ -47,8 +47,13 @@ export class HeadAccumulator {
   /** `takeFrames`: how many frames the take has so far according to the decoded layer, to cross-check. */
   add(log: HeadChunk | null, inter: HeadChunk | null, takeFrames: number | null): void {
     if (!this.ok) return;
+    if (!log && !inter && (takeFrames === null || takeFrames === this.frames)) return;
     if (!log || !inter || log.frames !== inter.frames || log.classes !== inter.classes) {
       this.ok = false;
+      return;
+    }
+    if (log.frames === 0) {
+      if (takeFrames !== null && takeFrames !== this.frames) this.ok = false;
       return;
     }
     if (this.classes !== 0 && this.classes !== log.classes) {
@@ -125,6 +130,7 @@ export function judgeLive(
   cache?: Map<string, WordScore>,
   /** Where the learner had already got to, so a re-read fragment is not matched to an earlier passage. */
   minEnd = 0,
+  preset: Preset = LIVE_PRESET,
 ): LiveJudgement {
   const base = unitDiffToEvidence(ayahs, run, promptWords, { openEnd: true, minEnd });
   const plain: LiveJudgement = {
@@ -142,7 +148,7 @@ export function judgeLive(
     const limit = Math.ceil(heardMs / accumulated.frameMs) + TAIL_FRAMES;
     const heads = accumulated.headSet(limit);
     const out = applyWordReadout(ayahs, base, run, heads, {
-      ...readCalibration(calibration, LIVE_PRESET),
+      ...readCalibration(calibration, preset),
       ...(cache ? { cache } : {}),
     });
     if (!out) return plain;

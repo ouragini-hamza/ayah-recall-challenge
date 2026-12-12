@@ -175,6 +175,8 @@ export const en = {
       download: "The local model could not be downloaded/opened. Check your connection and retry.",
       storage: "Browser storage is unavailable or full. Allow site storage or free space, then retry.",
       interrupted: "Local analysis was interrupted. Review the recording and assess yourself.",
+      mic_denied: "Microphone access was blocked. Allow it in your browser's site settings, then try again.",
+      mic_unavailable: "No microphone was found on this device.",
       inference: "Local analysis could not finish. Your recording and manual assessment are still available.",
     },
   },

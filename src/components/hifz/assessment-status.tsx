@@ -1,7 +1,14 @@
 import { CircleCheck, CircleDashed, MicOff, TriangleAlert, AudioLines } from "lucide-react";
 
 import type { AssessmentResult } from "@/lib/assessment/adapter";
+import type { Preset } from "@/lib/assessment/word-readout";
 import { format, useStrings } from "@/lib/i18n";
+
+const PRESET_LABEL_AR: Record<Preset, string> = {
+  beginner: "حساسية المبتدئ",
+  general: "الحساسية العادية",
+  strict: "الحساسية المتقنة",
+};
 import type { SelfAssessment } from "@/lib/session/types";
 import { cn } from "@/lib/utils";
 import { ModelObservations } from "./model-observations";
@@ -35,7 +42,7 @@ export function AssessmentStatus({ result }: { result: AssessmentResult | null }
       {result.status === "completed" && result.method && (
         <p lang="ar" dir="rtl" className="basis-full text-xs text-muted-foreground">
           {result.method === "readout"
-            ? "تم التصحيح بطريقة Quran Lab الرسمية (حساسية المبتدئ)."
+            ? `تم التصحيح بطريقة Quran Lab الرسمية (${PRESET_LABEL_AR[result.preset ?? "general"]}).`
             : "تمت مقارنة الأصوات المسموعة بالأصوات المتوقعة."}
         </p>
       )}
