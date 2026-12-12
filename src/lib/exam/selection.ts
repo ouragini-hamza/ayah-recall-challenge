@@ -11,6 +11,45 @@ export interface StartSelectionOptions {
   rng?: Rng;
 }
 
+export interface AlternativeStartOptions {
+  rangeLength: number;
+  ayahsPerRound: number;
+  currentStartIndex: number;
+  otherStartIndices: readonly number[];
+  avoidRepeats: boolean;
+  rng?: Rng;
+}
+
+/** Chooses a different valid start, preferring starts unused by other rounds when requested. */
+export function selectAlternativeStartIndex({
+  rangeLength,
+  ayahsPerRound,
+  currentStartIndex,
+  otherStartIndices,
+  avoidRepeats,
+  rng = Math.random,
+}: AlternativeStartOptions): number | null {
+  const validCount = rangeLength - ayahsPerRound + 1;
+  if (
+    validCount < 2 ||
+    !Number.isInteger(currentStartIndex) ||
+    currentStartIndex < 0 ||
+    currentStartIndex >= validCount
+  )
+    return null;
+
+  let candidates = Array.from({ length: validCount }, (_, index) => index).filter(
+    (index) => index !== currentStartIndex,
+  );
+  if (avoidRepeats) {
+    const used = new Set(otherStartIndices);
+    const unused = candidates.filter((index) => !used.has(index));
+    if (unused.length > 0) candidates = unused;
+  }
+
+  return candidates[Math.min(candidates.length - 1, Math.floor(rng() * candidates.length))] ?? null;
+}
+
 /**
  * Returns `rounds` start indices into the range such that every passage of
  * `ayahsPerRound` consecutive ayahs fits entirely inside the range.

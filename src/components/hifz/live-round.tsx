@@ -42,6 +42,8 @@ import { QuranLabStatus } from "./quranlab-status";
 interface LiveRoundProps {
   ayahs: Ayah[];
   promptWords: number;
+  onStart: () => void;
+  onStartFailed: () => void;
   onDone: (assessment: AssessmentResult, recordingMs: number, trace?: unknown) => void;
 }
 
@@ -116,7 +118,7 @@ const describe = (error: unknown) => {
 };
 
 /** Live correction: words appear as they are recited, each marked as soon as its sounds are confirmed. */
-export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
+export function LiveRound({ ayahs, promptWords, onStart, onStartFailed, onDone }: LiveRoundProps) {
   const labState = useSyncExternalStore(quranLab.subscribe, quranLab.snapshot, () => serverState);
   const [phase, setPhase] = useState<"idle" | "starting" | "listening" | "finishing">("idle");
   const [preset, setPreset] = useState<Preset>(LIVE_PRESET);
@@ -234,6 +236,7 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
 
   const start = async (chosenPreset = preset) => {
     const s = state.current;
+    onStart();
     setError(null);
     setNote(null);
     setView(null);
@@ -385,6 +388,7 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
         e instanceof QuranLabFailure ? e.reason : classifyQuranLabError(e);
       setError({ reason, detail: describe(e) });
       setPhase("idle");
+      onStartFailed();
     }
   };
 
@@ -413,6 +417,15 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
       let headSet: ReturnType<typeof headSetFrom> = null;
       try {
         const heads = await session.finish();
+        const firstAyah = ayahs[0];
+        const lastAyah = ayahs[ayahs.length - 1];
+        if (
+          firstAyah &&
+          lastAyah &&
+          ayahs.every((ayah) => ayah.surahNumber === firstAyah.surahNumber)
+        ) {
+          session.reportRecited(firstAyah.surahNumber, firstAyah.ayahNumber, lastAyah.ayahNumber);
+        }
         const decoded = heads.decoded();
         if (decoded) tokens = decoded.tokens.map((t) => ({ id: t.id, confidence: t.confidence }));
         headSet = headSetFrom((name) => heads.get(name));

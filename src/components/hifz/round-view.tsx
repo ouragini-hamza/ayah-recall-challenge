@@ -1,4 +1,4 @@
-import { ArrowRight, CheckCircle2, Download, Eye, Flag, Loader2 } from "lucide-react";
+import { ArrowRight, CheckCircle2, Download, Eye, Flag, Loader2, Shuffle } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -25,7 +25,14 @@ interface RoundViewProps {
 
 export function RoundView({ session, onFinishSession }: RoundViewProps) {
   const t = useStrings();
-  const { submitRound, rateRound, advance, markHintUsed } = useSession();
+  const {
+    submitRound,
+    rateRound,
+    advance,
+    markHintUsed,
+    canRerollPosition,
+    rerollCurrentPosition,
+  } = useSession();
   const round = session.rounds[session.currentIndex];
   const isLast = session.currentIndex === session.rounds.length - 1;
   const submitted = round?.finishedAt != null;
@@ -34,6 +41,7 @@ export function RoundView({ session, onFinishSession }: RoundViewProps) {
   const [submitting, setSubmitting] = useState(false);
   const [now, setNow] = useState<number | null>(null);
   const [liveTrace, setLiveTrace] = useState<unknown>(null);
+  const [lockedRoundIndex, setLockedRoundIndex] = useState<number | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   useEffect(() => () => { abortRef.current?.abort(); }, []);
   const [live, setLive] = useState(true);
@@ -58,6 +66,9 @@ export function RoundView({ session, onFinishSession }: RoundViewProps) {
   const promptWordCount = prompt.words.split(/\s+/u).filter(Boolean).length;
   const roundElapsed =
     round.startedAt && now ? (round.finishedAt ?? now) - round.startedAt : 0;
+  const positionLocked =
+    lockedRoundIndex === round.index ||
+    (recorder.status !== "idle" && recorder.status !== "error");
 
   const finish = async () => {
     if (submitting) return;
@@ -108,7 +119,7 @@ export function RoundView({ session, onFinishSession }: RoundViewProps) {
           {prompt.basmalahOmitted && (
             <p className="mt-1 text-xs text-primary-foreground/60">{t.exam.basmalahNote}</p>
           )}
-          <div className="mt-6 flex justify-center">
+          <div className="mt-6 flex flex-wrap justify-center gap-2">
             {round.hintUsed || submitted ? (
               <p className="rounded-full bg-primary-deep/60 px-4 py-1.5 text-sm">
                 <span className="text-gold">{t.exam.hintLabel}:</span> {first.surahNameEnglish}{" "}
@@ -127,6 +138,16 @@ export function RoundView({ session, onFinishSession }: RoundViewProps) {
                 <Eye /> {t.exam.showHint}
               </Button>
             )}
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="text-primary-foreground/80 hover:bg-primary-deep/50 hover:text-primary-foreground"
+              onClick={rerollCurrentPosition}
+              disabled={!canRerollPosition || positionLocked || submitted}
+            >
+              <Shuffle /> {t.exam.changeStartingPoint}
+            </Button>
           </div>
         </div>
       </section>}
@@ -142,6 +163,8 @@ export function RoundView({ session, onFinishSession }: RoundViewProps) {
           key={round.index}
           ayahs={round.ayahs}
           promptWords={promptWordCount}
+          onStart={() => setLockedRoundIndex(round.index)}
+          onStartFailed={() => setLockedRoundIndex(null)}
           onDone={(assessment, ms, trace) => {
             setLiveTrace(trace ?? null);
             submitRound(round.index, { recordingMs: ms, hadRecording: false, assessment });

@@ -1,15 +1,17 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 
 import type { AssessmentResult } from "@/lib/assessment/adapter";
-import { selectPassages } from "@/lib/exam/selection";
+import { selectAlternativeStartIndex, selectPassages } from "@/lib/exam/selection";
 import type { Ayah } from "@/lib/quran/types";
 import { saveSessionToHistory } from "./history";
 import type { ExamSession, ExamSettings, RoundRecord, SelfAssessment } from "./types";
 
 interface SessionContextValue {
   session: ExamSession | null;
+  canRerollPosition: boolean;
   startSession: (settings: ExamSettings, rangeAyahs: Ayah[], rangeLabel: string) => ExamSession;
   restartSession: () => ExamSession | null;
+  rerollCurrentPosition: () => void;
   submitRound: (
     index: number,
     data: { recordingMs: number; hadRecording: boolean; assessment: AssessmentResult },
@@ -87,6 +89,53 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return next;
   }, [rangeCache, session]);
 
+  const rerollCurrentPosition = useCallback(() => {
+    if (!rangeCache) return;
+    setSession((s) => {
+      if (!s) return s;
+      const current = s.rounds[s.currentIndex];
+      const currentAyah = current?.ayahs[0];
+      if (!current || !currentAyah || current.finishedAt !== null) return s;
+
+      const currentStartIndex = rangeCache.ayahs.findIndex((ayah) => ayah.key === currentAyah.key);
+      if (currentStartIndex < 0) return s;
+      const otherStartIndices = s.rounds
+        .filter((round) => round.index !== current.index)
+        .map((round) => rangeCache.ayahs.findIndex((ayah) => ayah.key === round.ayahs[0]?.key))
+        .filter((index) => index >= 0);
+      const nextStartIndex = selectAlternativeStartIndex({
+        rangeLength: rangeCache.ayahs.length,
+        ayahsPerRound: s.settings.ayahsPerRound,
+        currentStartIndex,
+        otherStartIndices,
+        avoidRepeats: s.settings.avoidRepeats,
+      });
+      if (nextStartIndex === null) return s;
+
+      const ayahs = rangeCache.ayahs.slice(
+        nextStartIndex,
+        nextStartIndex + s.settings.ayahsPerRound,
+      );
+      return {
+        ...s,
+        rounds: s.rounds.map((round) =>
+          round.index === current.index
+            ? {
+                ...round,
+                ayahs,
+                finishedAt: null,
+                recordingMs: 0,
+                hadRecording: false,
+                hintUsed: false,
+                assessment: null,
+                selfAssessment: null,
+              }
+            : round,
+        ),
+      };
+    });
+  }, [rangeCache]);
+
   const submitRound = useCallback<SessionContextValue["submitRound"]>(
     (index, data) => updateRound(index, { ...data, finishedAt: Date.now() }),
     [updateRound],
@@ -130,11 +179,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const clearSession = useCallback(() => setSession(null), []);
 
+  const canRerollPosition = Boolean(
+    session &&
+      rangeCache &&
+      session.rounds[session.currentIndex]?.finishedAt === null &&
+      rangeCache.ayahs.length > session.settings.ayahsPerRound,
+  );
+
   const value = useMemo<SessionContextValue>(
     () => ({
       session,
+      canRerollPosition,
       startSession,
       restartSession,
+      rerollCurrentPosition,
       submitRound,
       markHintUsed,
       rateRound,
@@ -142,7 +200,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       completeSession,
       clearSession,
     }),
-    [session, startSession, restartSession, submitRound, markHintUsed, rateRound, advance, completeSession, clearSession],
+    [
+      session,
+      canRerollPosition,
+      startSession,
+      restartSession,
+      rerollCurrentPosition,
+      submitRound,
+      markHintUsed,
+      rateRound,
+      advance,
+      completeSession,
+      clearSession,
+    ],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

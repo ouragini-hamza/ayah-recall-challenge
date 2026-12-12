@@ -13,6 +13,7 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { SiteShell } from "@/components/hifz/site-shell";
+import { QuranLabSample } from "@/components/hifz/quranlab-sample";
 import { SessionProvider } from "@/lib/session/session-context";
 
 function NotFoundComponent() {
@@ -130,6 +131,7 @@ function RootComponent() {
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <SessionProvider>
         <SiteShell>
+          {import.meta.env.DEV && <QuranLabSample />}
           <Outlet />
         </SiteShell>
       </SessionProvider>

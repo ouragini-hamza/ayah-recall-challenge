@@ -77,19 +77,20 @@ npm run dev
 
 ## Quran Lab — TajweedFormer V4
 
-The browser app uses the official `@quran-lab/tajweedformer` web SDK. Quran Lab confirms that the current 3.x SDK can receive the V4 model until 15 January 2027, when SDK 3.x stops receiving V4. The app displays the exact model version returned at runtime; do not infer the model version from the npm SDK version.
+The browser app uses the official `@quran-lab/tajweedformer` Web SDK, pinned to 4.1.0. The model runs in the learner's browser; the app displays the exact `model.version` returned at runtime, never an inferred version from the package.
 
 ### Configure the web key
 
-1. Sign in at [Quran Lab SDK](https://sdk.quranlab.ai/) with the Hugging Face account that has accepted the model licence.
-2. Create/copy a **web key** for this app and allow the exact HTTPS origin(s) where it runs. The current Lovable preview origin is `https://id-preview--47d80bc1-c194-45c7-a007-86787d0e2efc.lovable.app`; add the production origin too if one is configured.
-3. For local development, copy `.env.example` to `.env.local` and set `VITE_QURANLAB_KEY`. The `.local` file is git-ignored. In hosted builds, add the same variable in the hosting platform's environment/secrets settings. Never commit a real key.
-4. Open the app over HTTPS, choose a recorded round, and use **Prepare local model**. The first use downloads/opens the model on the learner's device; subsequent use can use the verified browser cache.
+1. Manage the app's key in the [Quran Lab SDK portal](https://sdk.quranlab.ai/).
+2. The development Web key is origin-restricted to the Lovable preview origin and `http://localhost:*` / `http://127.0.0.1:*`. A production deployment needs its own production Web key and exact deployed HTTPS origin.
+3. Set `VITE_QURANLAB_KEY` in `.env.development.local` for local work. This file is git-ignored; never commit the key. Hosted builds need a key authorized for the exact published origin in their environment configuration.
+4. Open the app over HTTPS or localhost, choose a recorded round, and use **Prepare local model**. The model is loaded in the learner's browser; later visits may use the SDK's verified cache.
+5. To run the SDK's no-microphone sample in development, start `bun run dev`, open `http://localhost:<port>/?quranlab-sample`, and use the sample panel to read the model output and `client.diagnose()`.
 
-The web key is public by design and restricted by exact origin. Do not use a desktop key in the browser. For this SDK 3.x integration, anonymous analytics and sharing are disabled in the app configuration.
+The Web key is public by design and restricted by origin. Do not use an `apps` or desktop key in the browser. SDK 4 sends anonymous daily counts and durations; there is no analytics switch. The current app configuration disables recording sharing before takes.
 
 ### What the current assessment does
 
-The SDK returns phonetic tokens, timing, confidence and raw tajweed heads. It does **not** compare the learner's audio with the selected ayahs or issue mistake judgments. This app currently displays those observations for inspection and keeps self-assessment available; word-level omissions, substitutions, repetitions and tajweed verdicts require a separately validated reference-alignment/scoring layer. Never present raw model observations as confirmed mistakes or religious rulings.
+The SDK returns what it heard, with timing, confidence and model heads; it does not judge a recitation. This app's existing live and final feedback is application-owned and is not the documented Quran Lab calibration engine. Do not present model output as a religious ruling.
 
-Automatic tajweed feedback can be wrong and does not replace a qualified teacher. Audio is processed locally; the app explicitly keeps SDK sharing disabled in its current SDK 3.x integration.
+Automatic tajweed feedback can be wrong and does not replace a qualified teacher. Recordings are processed locally and are not persisted by the app.

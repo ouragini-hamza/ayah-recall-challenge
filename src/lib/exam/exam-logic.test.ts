@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import type { Ayah, QuranMeta } from "@/lib/quran/types";
 import { countAyahsInRange, juzOfPosition, rangeBounds, validateSettings } from "./range";
-import { buildPromptExcerpt, selectPassages, selectStartIndices } from "./selection";
+import {
+  buildPromptExcerpt,
+  selectAlternativeStartIndex,
+  selectPassages,
+  selectStartIndices,
+} from "./selection";
 
 // Real counts for the first three surahs and the first four juz starts.
 const meta: QuranMeta = {
@@ -89,6 +94,44 @@ describe("range validation", () => {
 });
 
 describe("random passage selection", () => {
+  it("chooses a different unused start when rerolling with repeats avoided", () => {
+    expect(
+      selectAlternativeStartIndex({
+        rangeLength: 8,
+        ayahsPerRound: 3,
+        currentStartIndex: 0,
+        otherStartIndices: [1, 2, 4],
+        avoidRepeats: true,
+        rng: seq(0),
+      }),
+    ).toBe(3);
+  });
+
+  it("still rerolls when repeats are unavoidable, but never keeps the same start", () => {
+    expect(
+      selectAlternativeStartIndex({
+        rangeLength: 4,
+        ayahsPerRound: 3,
+        currentStartIndex: 0,
+        otherStartIndices: [1],
+        avoidRepeats: true,
+        rng: seq(0),
+      }),
+    ).toBe(1);
+  });
+
+  it("cannot reroll when only one valid start exists", () => {
+    expect(
+      selectAlternativeStartIndex({
+        rangeLength: 3,
+        ayahsPerRound: 3,
+        currentStartIndex: 0,
+        otherStartIndices: [],
+        avoidRepeats: true,
+      }),
+    ).toBeNull();
+  });
+
   it("never picks a start whose passage would cross the range end", () => {
     const starts = selectStartIndices({ rangeLength: 10, ayahsPerRound: 5, rounds: 50, avoidRepeats: false, rng: seq(0.9999, 0, 0.5) });
     starts.forEach((s) => {

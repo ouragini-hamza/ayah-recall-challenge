@@ -34,7 +34,7 @@ export class QuranLabFailure extends Error {
   constructor(readonly reason: QuranLabError) { super(reason); }
 }
 
-type Client = Pick<TajweedClient, "model" | "storage" | "sharing">;
+type Client = Pick<TajweedClient, "model" | "storage" | "sharing" | "diagnose">;
 interface LoaderOptions {
   key: () => string | undefined;
   supported: () => boolean;
@@ -71,13 +71,32 @@ export function createQuranLabLoader(options: LoaderOptions) {
       throw new QuranLabFailure(reason); // Never expose SDK messages that might contain configuration.
     }
   }
+  const load = () => {
+    if (model) return Promise.resolve(model);
+    pending ??= initialize().finally(() => { pending = null; });
+    return pending;
+  };
   return {
     snapshot: () => state,
     subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
-    load: () => {
-      if (model) return Promise.resolve(model);
-      pending ??= initialize().finally(() => { pending = null; });
-      return pending;
+    load,
+    runSampleClip: async () => {
+      const loadedModel = await load();
+      const loadedClient = client;
+      if (!loadedClient) throw new Error("Quran Lab client is not available after model load.");
+      const clip = loadedModel.sampleClips[0];
+      if (!clip) throw new Error("The loaded model has no sample clips.");
+      const session = await loadedModel.listen({ from: clip, pace: "fast" });
+      let text = "";
+      let finished = false;
+      try {
+        for await (const chunk of session.chunks) text = chunk.decoded.text;
+        await session.finish();
+        finished = true;
+        return { text, diagnosis: await loadedClient.diagnose() };
+      } finally {
+        if (!finished) await session.cancel().catch(() => undefined);
+      }
     },
     disableSharing: async () => { if (client) await client.sharing.setOn(false); },
   };

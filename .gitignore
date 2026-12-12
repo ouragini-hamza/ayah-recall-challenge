@@ -30,3 +30,5 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+.github/skills/quranlab-sdk/quranlab-sdk.checked
