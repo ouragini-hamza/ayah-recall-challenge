@@ -30,7 +30,13 @@ import {
   QuranLabFailure,
   type QuranLabError,
 } from "@/lib/assessment/quranlab";
-import type { ExpectedAyahUnits, UnitRun, WordRef } from "@/lib/assessment/unit-diff";
+import { loadExpectedAyah } from "@/lib/assessment/reference-forms";
+import {
+  createAlignCache,
+  type ExpectedAyahUnits,
+  type UnitRun,
+  type WordRef,
+} from "@/lib/assessment/unit-diff";
 import type { Preset, WordScore } from "@/lib/assessment/word-readout";
 import { beepState, playBeep, primeBeep } from "@/lib/audio/beep";
 import { formatDuration } from "@/lib/format";
@@ -175,6 +181,8 @@ export function LiveRound({ ayahs, promptWords, onStart, onStartFailed, onDone }
     frontier: 0,
     /** Scores of words said long ago: kept so each update scores only the last words, not the whole take. */
     scores: new Map<string, WordScore>(),
+    /** The alignment of the sounds confirmed so far, kept so each update aligns only the new ones. */
+    align: createAlignCache(),
     /** A record of this take (no audio), for downloading and tuning the judge. */
     trace: new LiveTrace(),
     preset: LIVE_PRESET as Preset,
@@ -252,6 +260,7 @@ export function LiveRound({ ayahs, promptWords, onStart, onStartFailed, onDone }
     s.judgedFor = -1;
     s.frontier = 0;
     s.scores.clear();
+    s.align = createAlignCache();
     s.restarting = false;
     try {
       const model = await quranLab.load();
@@ -259,15 +268,7 @@ export function LiveRound({ ayahs, promptWords, onStart, onStartFailed, onDone }
       if (!model.reference) throw new Error("This model build has no expected sounds (reference).");
       await model.reference.fetch();
       const reference: ExpectedAyahUnits[] = [];
-      for (const ayah of ayahs) {
-        const u = await model.reference.units(ayah.surahNumber, ayah.ayahNumber);
-        reference.push({
-          ayahKey: ayah.key,
-          units: [...u.units],
-          words: [...u.words],
-          wordCount: u.wordCount,
-        });
-      }
+      for (const ayah of ayahs) reference.push(await loadExpectedAyah(model.reference, ayah));
       if (s.closed) return;
       s.model = model;
       s.calibration = model.calibration ? model.calibration.context(model.defaultContext) : null;
@@ -336,6 +337,7 @@ export function LiveRound({ ayahs, promptWords, onStart, onStartFailed, onDone }
                 s.scores,
                 s.frontier,
                 s.preset,
+                s.align,
               );
               s.judgedFor = confirmed.length;
               s.trace.addVerdict({
