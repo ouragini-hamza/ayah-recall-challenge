@@ -1,6 +1,8 @@
 # Quran Lab setup
 - [x] Inspect uploaded live-accuracy brief and microphone → SDK chunks → live/final judging paths.
-- [ ] Resolve live-feedback conflict with owner: official engine forbids mistake flags on partial chunks; do not replace or disable current feedback before the decision.
+- [x] Owner clarified scope: small live tracking improvements, no new judgement layers or threshold changes; official final check at each round's end; preserve current judge until replacement is verified.
+- [ ] Fix stale live updates and ensure the take uses the same context as its calibration; add focused regression tests.
+- [ ] Validate the official engine against published vectors before changing final feedback; preserve current judge if that verification fails.
 - [ ] After that decision, verify whole-take engine against official vectors, connect supported feedback, and test recording/review/history without invented model observations.
 - [ ] Measure precision/recall on independently labelled real recitations covering substitutions, omissions, repetitions, self-correction, pauses, and delayed partial results; current tests do not establish those rates.
 - [x] Read and integrity-check official skill 3.1.35 and web/sharing/engine/setup references.
