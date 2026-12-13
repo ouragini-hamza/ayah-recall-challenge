@@ -1,4 +1,8 @@
 # Quran Lab setup
+- [x] Inspect uploaded live-accuracy brief and microphone → SDK chunks → live/final judging paths.
+- [ ] Resolve live-feedback conflict with owner: official engine forbids mistake flags on partial chunks; do not replace or disable current feedback before the decision.
+- [ ] After that decision, verify whole-take engine against official vectors, connect supported feedback, and test recording/review/history without invented model observations.
+- [ ] Measure precision/recall on independently labelled real recitations covering substitutions, omissions, repetitions, self-correction, pauses, and delayed partial results; current tests do not establish those rates.
 - [x] Read and integrity-check official skill 3.1.35 and web/sharing/engine/setup references.
 - [x] Exchange uploaded authorization; assistant sign-in is owner-readable outside the project; personal workspace has no organisations.
 - [x] Confirm existing development key permits the preview and localhost; preserve it. Existing production key already lists preview and production HTTPS origins.
