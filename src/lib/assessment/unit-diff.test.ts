@@ -74,6 +74,32 @@ const heardIds = [
   34, 27, 36, 26, 32, 26, 2, 31, 25, 29, 31, 9, 33, 13, 27, 36, 21, 32, 4, 33, 11, 34, 3, 32,
 ];
 
+// The ayah text is built from code points so that the order of the vowel and shadda marks is exact.
+const cp = (...codes: number[]) => String.fromCodePoint(...codes);
+const AYAH_TEXT = [
+  cp(0x64a, 0x64e, 0x62a, 0x64e, 0x648, 0x64e, 0x670, 0x631, 0x64e, 0x649, 0x670),
+  cp(0x645, 0x650, 0x646, 0x64e),
+  cp(0x671, 0x644, 0x652, 0x642, 0x64e, 0x648, 0x652, 0x645, 0x650),
+  cp(0x645, 0x650, 0x646),
+  cp(0x633, 0x64f, 0x648, 0x653, 0x621, 0x650),
+  cp(0x645, 0x64e, 0x627),
+  cp(0x628, 0x64f, 0x634, 0x650, 0x651, 0x631, 0x64e),
+  cp(0x628, 0x650, 0x647, 0x650, 0x6e6, 0x653),
+  cp(0x6da),
+  cp(0x623, 0x64e, 0x64a, 0x64f, 0x645, 0x652, 0x633, 0x650, 0x643, 0x64f, 0x647, 0x64f, 0x6e5),
+  cp(0x639, 0x64e, 0x644, 0x64e, 0x649, 0x670),
+  cp(0x647, 0x64f, 0x648, 0x646, 0x64d),
+  cp(0x623, 0x64e, 0x645, 0x652),
+  cp(0x64a, 0x64e, 0x62f, 0x64f, 0x633, 0x64f, 0x651, 0x647, 0x64f, 0x6e5),
+  cp(0x641, 0x650, 0x649),
+  cp(0x671, 0x644, 0x62a, 0x64f, 0x651, 0x631, 0x64e, 0x627, 0x628, 0x650),
+  cp(0x6d7),
+  cp(0x623, 0x64e, 0x644, 0x64e, 0x627),
+  cp(0x633, 0x64e, 0x622, 0x621, 0x64e),
+  cp(0x645, 0x64e, 0x627),
+  cp(0x64a, 0x64e, 0x62d, 0x652, 0x643, 0x64f, 0x645, 0x64f, 0x648, 0x646, 0x64e),
+].join(" ");
+
 const ayah: Ayah = {
   key: "16:59",
   globalNumber: 2000,
@@ -82,7 +108,7 @@ const ayah: Ayah = {
   surahNameEnglish: "An-Nahl",
   ayahNumber: 59,
   juz: 14,
-  text: "\u064a\u064e\u062a\u064e\u0648\u064e\u0670\u0631\u064e\u0649\u0670 \u0645\u0650\u0646\u064e \u0671\u0644\u0652\u0642\u064e\u0648\u0652\u0645\u0650 \u0645\u0650\u0646 \u0633\u064f\u0648\u0653\u0621\u0650 \u0645\u064e\u0627 \u0628\u064f\u0634\u0650\u0651\u0631\u064e \u0628\u0650\u0647\u0650\u06e6\u0653 \u06da \u0623\u064e\u064a\u064f\u0645\u0652\u0633\u0650\u0643\u064f\u0647\u064f\u06e5 \u0639\u064e\u0644\u064e\u0649\u0670 \u0647\u064f\u0648\u0646\u064d \u0623\u064e\u0645\u0652 \u064a\u064e\u062f\u064f\u0633\u064f\u0651\u0647\u064f\u06e5 \u0641\u0650\u0649 \u0671\u0644\u062a\u064f\u0651\u0631\u064e\u0627\u0628\u0650 \u06d7 \u0623\u064e\u0644\u064e\u0627 \u0633\u064e\u0622\u0621\u064e \u0645\u064e\u0627 \u064a\u064e\u062d\u0652\u0643\u064f\u0645\u064f\u0648\u0646\u064e",
+  text: AYAH_TEXT,
 };
 const reference = [{ ayahKey: "16:59", units, words, wordCount: 19 }];
 const run = (heard = heardIds, ref = reference): UnitRun => ({
@@ -110,10 +136,10 @@ describe("unitDiffToEvidence (real capture)", () => {
     // أَيُمْسِكُهُۥ (source word 9): short u heard long.
     expect(issueAt(r, 9)?.category).toBe("pronunciation");
     expect(issueAt(r, 9)?.explanation).toContain("لكنك مددتها");
-    // \u064a\u064e\u062f\u064f\u0633\u064f\u0651\u0647\u064f\u06e5 (source word 13): a short vowel not heard.
+    // The word at source index 13 (yadussuhu): a short vowel not heard.
     expect(issueAt(r, 13)?.category).toBe("pronunciation");
     expect(issueAt(r, 13)?.explanation).toContain("لم تنطق الضمة");
-    // The recitation stopped after \u0641\u0650\u0649 \u0671\u0644\u062a\u064f\u0651\u0631\u064e\u0627\u0628\u0650: the rest is reported as one omitted span.
+    // The recitation stopped after the words at source index 15 and 16: the rest is reported as one omitted span.
     const tail = issueAt(r, 17);
     expect(tail?.category).toBe("omitted");
     expect(tail?.wordSpan.end).toBe(21);
