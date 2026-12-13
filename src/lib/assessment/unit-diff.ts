@@ -96,6 +96,13 @@ export const NASAL_VARIANT_COST = 0.5;
 export const BAR_UNEXPECTED_COST = 0.3;
 /** A word starts here but no word bar was heard: weak evidence, since the model often leaves the bar out. */
 export const BAR_MISSING_COST = 0.1;
+/**
+ * Sounds heard before the learner reaches the passage (the isti'adha, the basmalah, the prompt said again, a remark)
+ * are a lead-in, not extra sounds of the first word: they cost this much per sound instead of `EXTRA_SOUND_COST`.
+ * Low enough that the lead-in is never paired with the passage's own words, high enough that a first word said
+ * wrongly is still read as that word said wrongly, and not as a lead-in followed by a word left out.
+ */
+export const LEAD_IN_COST = 0.35;
 /** A vowel heard twice in a row is one lengthened vowel (a longer madd), not an extra sound. */
 export const REPEATED_VOWEL_COST = 0.3;
 /** Leaving out a whole word costs this plus a little per sound, so it is cheaper than a word's worth of scattered deletions. */
@@ -255,7 +262,8 @@ function align(
     const reach = prevPost.length - 1;
     const before = (i: number) => (i <= reach ? prevPost[i]! : INF);
     const ins = insCost(j - 1);
-    pre[0] = before(0) + ins;
+    // Nothing of the passage is consumed yet: what is heard now is a lead-in.
+    pre[0] = before(0) + Math.min(ins, LEAD_IN_COST * heardWeight[j - 1]!);
     bp[0] = 2;
     for (let i = 1; i <= w; i++) {
       const diag = before(i - 1) + subCost(i - 1, j - 1) + barCost(i - 1, j - 1);
@@ -540,6 +548,8 @@ export function unitDiffToEvidence(
     return c !== null && c !== undefined && c < LOW_CONFIDENCE;
   };
   let previous: ExpectedUnit | null = null;
+  /** Nothing of the passage has been reached yet: sounds heard now are a lead-in, not part of any word. */
+  let started = false;
   const pendingInsertions: { h: number }[] = [];
   // Each time the learner goes back and re-reads, a word's earlier findings are replaced by the latest.
   let attempt = 0;
@@ -600,6 +610,7 @@ export function unitDiffToEvidence(
       continue;
     }
     if (op.type === "ins") {
+      if (!started) continue;
       if (previous) {
         const pf = findings.get(keyOf(previous));
         if (!heardRepeat[op.h]) {
@@ -610,6 +621,7 @@ export function unitDiffToEvidence(
       } else pendingInsertions.push({ h: op.h });
       continue;
     }
+    started = true;
     const unit = expected[op.e]!;
     const f = touch(op.e, op.type !== "del");
     if (pendingInsertions.length) flushInsertions(unit);
@@ -639,9 +651,12 @@ export function unitDiffToEvidence(
   const noise = new Set<string>();
   orderedKeys.forEach((k, idx) => {
     const f = findings.get(k)!;
-    if (idx <= lastSolid || f.prompt || (f.matched === 0 && f.subs.length === 0)) return;
+    if (idx <= lastSolid) return;
+    // A given (prompt) word that nothing recited followed was not recited: a few sounds of an opening that happen
+    // to match it do not reveal it. Without a prompt, a word that was not touched at all is simply left out.
+    if (!f.prompt && f.matched === 0 && f.subs.length === 0) return;
     // Several clearly heard sounds that are not the word's own are a different word said in its place, not noise.
-    if (saidWrongWord(f)) return;
+    if (!f.prompt && saidWrongWord(f)) return;
     noise.add(k);
     f.matched = 0;
     f.subs = [];
