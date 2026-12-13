@@ -10,7 +10,14 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { LIMITS, validateSettings } from "@/lib/exam/range";
+import {
+  endSurahChoices,
+  LIMITS,
+  moveEndSurah,
+  moveStartSurah,
+  normalizeSurahSpan,
+  validateSettings,
+} from "@/lib/exam/range";
 import { describeRange } from "@/lib/format";
 import { format, useStrings } from "@/lib/i18n";
 import { loadRangeAyahs } from "@/lib/quran/service";
@@ -61,11 +68,14 @@ export function SetupForm({ meta }: { meta: QuranMeta }) {
   useEffect(() => {
     try {
       const raw = window.localStorage.getItem(LAST_SETTINGS_KEY);
-      if (raw) setForm({ ...DEFAULTS, ...(JSON.parse(raw) as Partial<FormState>) });
+      if (raw) {
+        const saved = { ...DEFAULTS, ...(JSON.parse(raw) as Partial<FormState>) };
+        setForm({ ...saved, ...normalizeSurahSpan(saved, meta) });
+      }
     } catch {
       /* ignore corrupt settings */
     }
-  }, []);
+  }, [meta]);
 
   const update = (patch: Partial<FormState>) => setForm((f) => ({ ...f, ...patch }));
   const range = toRange(form);
@@ -96,14 +106,18 @@ export function SetupForm({ meta }: { meta: QuranMeta }) {
     },
   });
 
-  const surahItems = meta.surahs.map((s) => (
-    <SelectItem key={s.number} value={String(s.number)}>
-      <span className="tabular-nums text-muted-foreground">{s.number}.</span> {s.nameEnglish}
-      <span lang="ar" className="ms-2 font-arabic text-muted-foreground">
-        {s.nameArabic.replace(/^سُورَةُ\s*/, "")}
-      </span>
-    </SelectItem>
-  ));
+  const surahItemsOf = (surahs: QuranMeta["surahs"]) =>
+    surahs.map((s) => (
+      <SelectItem key={s.number} value={String(s.number)}>
+        <span className="tabular-nums text-muted-foreground">{s.number}.</span> {s.nameEnglish}
+        <span lang="ar" className="ms-2 font-arabic text-muted-foreground">
+          {s.nameArabic.replace(/^سُورَةُ\s*/, "")}
+        </span>
+      </SelectItem>
+    ));
+  const startSurahItems = surahItemsOf(meta.surahs);
+  // The range cannot end before the surah it starts in.
+  const endSurahItems = surahItemsOf(endSurahChoices(form.start.surah, meta));
 
   const juzItems = meta.juzStarts.map((j) => (
     <SelectItem key={j.juz} value={String(j.juz)}>
@@ -164,6 +178,11 @@ export function SetupForm({ meta }: { meta: QuranMeta }) {
               {(["start", "end"] as const).map((which) => {
                 const pos = form[which];
                 const max = meta.surahs[pos.surah - 1]?.ayahCount ?? 1;
+                // Ending in the surah it starts in, the range cannot end before its first ayah.
+                const min =
+                  which === "end" && form.start.surah === pos.surah && Number.isFinite(form.start.ayah)
+                    ? Math.min(max, Math.max(1, form.start.ayah))
+                    : 1;
                 return (
                   <div key={which} className="grid gap-3 sm:grid-cols-[1fr_7rem]">
                     <div className="grid gap-2">
@@ -174,25 +193,30 @@ export function SetupForm({ meta }: { meta: QuranMeta }) {
                         value={String(pos.surah)}
                         onValueChange={(v) => {
                           const surah = Number(v);
-                          const count = meta.surahs[surah - 1]?.ayahCount ?? 1;
-                          update({ [which]: { surah, ayah: which === "start" ? 1 : count } });
+                          update(
+                            which === "start"
+                              ? moveStartSurah(form, surah, meta)
+                              : moveEndSurah(form, surah, meta),
+                          );
                         }}
                       >
                         <SelectTrigger id={`${which}-surah`} className="h-11">
                           <SelectValue />
                         </SelectTrigger>
-                        <SelectContent className="max-h-80">{surahItems}</SelectContent>
+                        <SelectContent className="max-h-80">
+                          {which === "start" ? startSurahItems : endSurahItems}
+                        </SelectContent>
                       </Select>
                     </div>
                     <div className="grid gap-2">
                       <Label htmlFor={`${which}-ayah`}>
-                        {t.setup.ayahNumber} <span className="text-muted-foreground">(1–{max})</span>
+                        {t.setup.ayahNumber} <span className="text-muted-foreground">({min}–{max})</span>
                       </Label>
                       <Input
                         id={`${which}-ayah`}
                         type="number"
                         inputMode="numeric"
-                        min={1}
+                        min={min}
                         max={max}
                         className="h-11 tabular-nums"
                         value={Number.isFinite(pos.ayah) ? pos.ayah : ""}
