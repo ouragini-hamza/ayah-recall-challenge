@@ -1,5 +1,6 @@
 import type { TajweedDecoded, TajweedHeads, TajweedSession } from "@quran-lab/tajweedformer";
 import type { Ayah } from "@/lib/quran/types";
+import { loadExpectedAyah } from "./reference-forms";
 import { classifyQuranLabError, quranLab, QuranLabFailure, type QuranLabError } from "./quranlab";
 
 export interface RawObservation {
@@ -17,7 +18,7 @@ export interface RawObservation {
     wordBarId: number;
     words: { index: number; text: string; tokenIds: number[]; confidence: number | null }[];
     frames: [number, number, number][];
-    reference: { ayahKey: string; units: number[]; words: number[]; wordCount: number }[] | null;
+    reference: { ayahKey: string; units: number[]; words: number[]; wordCount: number; forms?: number[][][] }[] | null;
     referenceError: string | null;
     /** Full head outputs (row-major frames x classes, rounded) so scoring can be developed offline. */
     heads: Record<string, { frameMs: number; frames: number; classes: number; values: number[] }>;
@@ -83,8 +84,14 @@ export async function inferRecording(audio: Blob, signal?: AbortSignal, ayahs: r
         await model.reference.fetch();
         reference = [];
         for (const ayah of ayahs) {
-          const units = await model.reference.units(ayah.surahNumber, ayah.ayahNumber);
-          reference.push({ ayahKey: ayah.key, units: [...units.units], words: [...units.words], wordCount: units.wordCount });
+          const expected = await loadExpectedAyah(model.reference, ayah);
+          reference.push({
+            ayahKey: expected.ayahKey,
+            units: [...expected.units],
+            words: [...expected.words],
+            wordCount: expected.wordCount,
+            ...(expected.forms ? { forms: expected.forms.map((list) => list.map((units) => [...units])) } : {}),
+          });
         }
       } catch (error) {
         reference = null;
