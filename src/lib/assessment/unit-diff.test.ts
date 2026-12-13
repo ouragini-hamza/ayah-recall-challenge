@@ -564,3 +564,57 @@ describe("alignment: incremental live updates", () => {
     );
   });
 });
+
+describe("alignment: what is said before the passage begins", () => {
+  const perfect = units.filter((id) => id !== 1);
+  // About twenty-five sounds that are nothing of the passage: the isti'adha, the basmalah, a remark.
+  const leadIn = [
+    2, 31, 19, 36, 10, 3, 32, 24, 24, 31, 27, 25, 32, 26, 14, 34, 17, 31, 26, 11, 11, 32, 6, 34, 25,
+  ];
+  const afterPrompt = units.filter((id, k) => id !== 1 && words[k]! >= 3);
+  const live = (heard: number[], promptWords = 0) =>
+    unitDiffToEvidence([ayah], run(heard), promptWords, { openEnd: true });
+
+  it("does not turn the opening into faults of the first words", () => {
+    const out = unitDiffToEvidence([ayah], run([...leadIn, ...perfect]), 0);
+    expect(out.evidence[0]?.issues).toEqual([]);
+    expect(out.wordsMeta.every((w) => w.status === "recited")).toBe(true);
+  });
+
+  it("live: reveals every word and marks none wrong after an opening", () => {
+    const out = live([...leadIn, ...perfect]);
+    expect(out.reached).toEqual([19]);
+    expect(out.evidence[0]?.issues).toEqual([]);
+    expect(out.blocked).toEqual([]);
+  });
+
+  it("takes the words said after the prompt as the passage, whatever came before", () => {
+    const heard = [...leadIn, ...afterPrompt];
+    const closed = unitDiffToEvidence([ayah], run(heard), 3);
+    expect(closed.evidence[0]?.issues).toEqual([]);
+    const out = live(heard, 3);
+    expect(out.reached).toEqual([19]);
+    expect(out.evidence[0]?.issues).toEqual([]);
+    expect(out.blocked).toEqual([]);
+  });
+
+  it("takes the prompt said again as part of the passage", () => {
+    const out = unitDiffToEvidence([ayah], run([...leadIn, ...perfect]), 3);
+    expect(out.evidence[0]?.issues).toEqual([]);
+  });
+
+  it("live: shows nothing, not even the prompt, while only an opening has been said", () => {
+    const out = live(leadIn, 3);
+    expect(out.reached).toEqual([0]);
+    expect(out.revealedUntil).toEqual([0]);
+    expect(out.evidence[0]?.issues).toEqual([]);
+    expect(out.blocked).toEqual([]);
+  });
+
+  it("still reads a first word said wrongly as that word said wrongly", () => {
+    const wrongFirst = [3, 31, 6, 31, 19, 34, 8, 34]; // the same vowels, other consonants
+    const heard = [...wrongFirst, ...perfect.slice(wrongFirst.length)];
+    const issues = unitDiffToEvidence([ayah], run(heard), 0).evidence[0]!.issues;
+    expect(issues.map((i) => [i.category, i.wordSpan.start])).toEqual([["substituted", 0]]);
+  });
+});
