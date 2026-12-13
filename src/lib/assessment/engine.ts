@@ -73,7 +73,8 @@ function timingSpans(head: Posteriors, path: number[], words: number[]): number[
  return path.map((_,i)=>[i,starts[i] ?? -1,ends[i] ?? -1]);
 }
 export function runEngine(input: EngineInput, heads: EngineHeads, calibration: EngineCalibration, context: string, optIn: string[] = []) {
- const cal=calibration.contexts[context];if(!cal) throw new Error('calibration_context_missing');
+ const contextCalibration=calibration.contexts[context];if(!contextCalibration) throw new Error('calibration_context_missing');
+ const cal=contextCalibration;
  if(input.units.length!==input.words.length) throw new Error('invalid_reference');
  for(const head of [heads.log_probs,heads.inter1_log_probs,heads.timing_log_probs])
   if(!head || !head.frames || head.classes!==38 || head.values.length!==head.frames*head.classes) throw new Error('invalid_heads');
