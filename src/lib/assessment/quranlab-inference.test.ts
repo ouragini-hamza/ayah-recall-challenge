@@ -18,10 +18,10 @@ describe("Local recording inference lifecycle", () => {
     const cancel = vi.fn().mockResolvedValue(undefined);
     const finish = vi.fn().mockResolvedValue(heads);
     const listen = vi.fn().mockResolvedValue({ chunks: (async function* () { yield { decoded }; })(), finish, cancel });
-    mocks.load.mockResolvedValue({ listen, version: "fixture", reference: null, calibration: null, tokens: { count: 3, blank: 0, wordBar: 2, name: (id: number) => ["<blank>", "a", "|"][id] ?? null } });
+    mocks.load.mockResolvedValue({ listen, version: "fixture", defaultContext: "c16_l64", reference: null, calibration: null, tokens: { count: 3, blank: 0, wordBar: 2, name: (id: number) => ["<blank>", "a", "|"][id] ?? null } });
     const audio = { arrayBuffer: async () => new ArrayBuffer(8) } as Blob;
     const result = await inferRecording(audio);
-    expect(listen.mock.calls[0]?.[0]).toMatchObject({ sampleRate: 48000, pace: "fast", heads: "all" });
+    expect(listen.mock.calls[0]?.[0]).toMatchObject({ sampleRate: 48000, pace: "fast", heads: "all", context: "c16_l64" });
     expect(listen.mock.calls[0]?.[0].endOnSilenceMs).toBeUndefined();
     expect(Array.from(listen.mock.calls[0]?.[0].from ?? [])).toEqual([expect.closeTo(0.3), expect.closeTo(0.3)]);
     expect(result.text).toBe("fixture-phones");
@@ -36,7 +36,7 @@ describe("Local recording inference lifecycle", () => {
       reference: null,
       referenceError: "model.reference is null for this build",
     });
-    expect(result.capture.heads["conf"]).toEqual({ frameMs: 20, frames: 1, classes: 1, values: [0.8] });
+    expect(result.capture.heads["conf"]).toEqual({ frameMs: 20, frames: 1, classes: 1, values: [Math.fround(0.8)] });
     expect(result).not.toHaveProperty("corrections");
     expect(result).not.toHaveProperty("accuracy");
     expect(cancel).toHaveBeenCalled(); expect(close).toHaveBeenCalledTimes(1);

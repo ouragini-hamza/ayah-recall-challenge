@@ -35,6 +35,21 @@ export interface HeadChunk {
   values: ArrayLike<number>;
 }
 
+/** Only settled sounds affect tracking; tentative words are not evidence of an omission. */
+export function settledTokenKey(tokens: readonly { id: number; confidence: number | null; lastMs: number }[]): string {
+  return tokens.map((token) => `${token.id}:${token.confidence}:${token.lastMs};`).join("");
+}
+
+/** Refresh when relevant audio or settled evidence changes, even with the same token count. */
+export function liveUpdateKey(
+  tokens: readonly { id: number; confidence: number | null; lastMs: number }[],
+  accumulated: HeadAccumulator,
+): string {
+  const last = tokens.at(-1);
+  const limit = last ? Math.ceil(last.lastMs / accumulated.frameMs) + TAIL_FRAMES : 0;
+  return `${settledTokenKey(tokens)}|${Math.min(accumulated.frameCount, limit)}:${accumulated.frameMs}:${accumulated.usable}`;
+}
+
 /** Joins the heads of the chunks of one take, in order, and refuses anything that does not add up. */
 export class HeadAccumulator {
   private logProbs: Float32Array[] = [];
@@ -45,9 +60,16 @@ export class HeadAccumulator {
   private ok = true;
 
   /** `takeFrames`: how many frames the take has so far according to the decoded layer, to cross-check. */
-  add(log: HeadChunk | null, inter: HeadChunk | null, takeFrames: number | null): void {
+  add(log: HeadChunk | null, inter: HeadChunk | null, takeFrames: number | null, firstFrame?: number): void {
     if (!this.ok) return;
-    if (!log || !inter || log.frames !== inter.frames || log.classes !== inter.classes) {
+    if (!log || !inter || log.frames !== inter.frames || log.classes !== inter.classes ||
+      !Number.isInteger(log.frames) || log.frames <= 0 || !Number.isInteger(log.classes) || log.classes <= 0 ||
+      log.values.length !== log.frames * log.classes || inter.values.length !== inter.frames * inter.classes ||
+      !Number.isFinite(log.frameMs) || log.frameMs <= 0 || log.frameMs !== inter.frameMs ||
+      (firstFrame !== undefined && firstFrame !== this.frames) ||
+      (this.frames > 0 && this.frameLength !== log.frameMs) ||
+      Array.from(log.values).some((v) => Number.isNaN(v) || v === Infinity) ||
+      Array.from(inter.values).some((v) => Number.isNaN(v) || v === Infinity)) {
       this.ok = false;
       return;
     }
@@ -71,10 +93,15 @@ export class HeadAccumulator {
     return this.frameLength;
   }
 
+  get frameCount(): number {
+    return this.frames;
+  }
+
   /** The take so far, cut to `limitFrames` when given. Null when the chunks could not be joined safely. */
   headSet(limitFrames?: number): HeadSet | null {
     if (!this.usable) return null;
     const frames = Math.min(this.frames, limitFrames ?? this.frames);
+    if (!Number.isInteger(frames) || frames <= 0) return null;
     const join = (parts: Float32Array[]) => {
       const out = new Float32Array(frames * this.classes);
       let at = 0;
@@ -94,6 +121,7 @@ export class HeadAccumulator {
     this.inter1 = [];
     this.frames = 0;
     this.classes = 0;
+    this.frameLength = 40;
     this.ok = true;
   }
 }

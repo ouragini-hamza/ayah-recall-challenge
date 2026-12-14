@@ -8,7 +8,7 @@ import { mapAlignedCorrections, type AlignedAyahEvidence } from "@/lib/assessmen
 import { headSetFrom, judgeFinal } from "@/lib/assessment/final-judge";
 import { applyHints, nextHintWord, type HintedWord } from "@/lib/assessment/hints";
 import { quranLab } from "@/lib/assessment/quranlab";
-import { HeadAccumulator, judgeLive, type LiveJudgement } from "@/lib/assessment/live-judge";
+import { HeadAccumulator, judgeLive, liveUpdateKey, settledTokenKey, LIVE_PRESET, type LiveJudgement } from "@/lib/assessment/live-judge";
 import { downloadJson, LiveTrace } from "@/lib/assessment/live-trace";
 import type { ExpectedAyahUnits, UnitRun, WordRef } from "@/lib/assessment/unit-diff";
 import type { WordScore } from "@/lib/assessment/word-readout";
@@ -69,7 +69,9 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
     heads: new HeadAccumulator(),
     calibration: null as Readonly<Record<string, unknown>> | null,
     judged: null as LiveJudgement | null,
-    judgedFor: -1,
+    judgedFor: "",
+    settledFor: "",
+    starting: false,
     /** How far the learner has got, so reading an earlier passage again does not drag them back. */
     frontier: 0,
     /** Scores of words said long ago: kept so each update scores only the last words, not the whole take. */
@@ -83,16 +85,19 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
     s.closed = false;
     return () => {
       s.closed = true;
-      void s.session?.cancel().catch(() => undefined);
+      const session = s.session;
+      s.session = null;
+      void session?.cancel().catch(() => undefined);
     };
   }, []);
 
   const runFor = (heard: Heard[]): UnitRun => {
     const { model, vocab, reference } = state.current;
+    if (!model) throw new Error("model_not_ready");
     return {
       vocab,
-      blankId: model!.tokens.blank,
-      wordBarId: model!.tokens.wordBar,
+      blankId: model.tokens.blank,
+      wordBarId: model.tokens.wordBar,
       reference,
       heard,
     };
@@ -100,6 +105,8 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
 
   const start = async () => {
     const s = state.current;
+    if (s.closed || s.starting || s.session) return;
+    s.starting = true;
     setError(null);
     setNote(null);
     setView(null);
@@ -109,17 +116,22 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
     s.beepedFor = null;
     s.heads.reset();
     s.judged = null;
-    s.judgedFor = -1;
+    s.judgedFor = "";
+    s.settledFor = "";
     s.frontier = 0;
     s.scores.clear();
     try {
       const model = await quranLab.load();
+      if (s.closed) return;
       await quranLab.disableSharing();
+      if (s.closed) return;
       if (!model.reference) throw new Error("This model build has no expected sounds (reference).");
       await model.reference.fetch();
+      if (s.closed) return;
       const reference: ExpectedAyahUnits[] = [];
       for (const ayah of ayahs) {
         const u = await model.reference.units(ayah.surahNumber, ayah.ayahNumber);
+        if (s.closed) return;
         reference.push({
           ayahKey: ayah.key,
           units: [...u.units],
@@ -137,11 +149,11 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
       s.trace.start({
         modelVersion: model.version,
         context: model.defaultContext,
-        chunkMs: model.chunkMs(),
+        chunkMs: model.chunkMs(model.defaultContext),
         backend: model.backend,
         ayahs: ayahs.map((a) => a.key),
         promptWords,
-        preset: "general",
+        preset: LIVE_PRESET,
         // What the judge was given, so a take can be judged again offline exactly as it was live.
         vocab: s.vocab,
         reference: s.reference,
@@ -149,6 +161,8 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
         startedAt: new Date().toISOString(),
       });
       const session = await model.listen({
+        context: model.defaultContext,
+        heads: ["log_probs", "inter1_log_probs", "timing_log_probs", "gem", "attr_qalqalah", "conf"],
         onEvent: (event) => {
           const { type, ...rest } = event;
           s.trace.addEvent(type, rest);
@@ -173,7 +187,7 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
       void (async () => {
         try {
           for await (const chunk of session.chunks) {
-            if (s.closed) break;
+            if (s.closed || s.session !== session) break;
             const decoded = chunk.decoded;
             s.lastTokens = decoded.tokens.map((t) => ({ id: t.id, confidence: t.confidence }));
             s.trace.addChunk(chunk, (id) => s.vocab[id] ?? `#${id}`);
@@ -182,9 +196,14 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
               chunk.heads.get("log_probs"),
               chunk.heads.get("inter1_log_probs"),
               decoded.frames.length,
+              chunk.firstFrame,
             );
-            // Judged again only when more sounds are confirmed: the readout is the costly part.
-            if (!s.judged || s.judgedFor !== confirmed.length) {
+            const settledTokens = decoded.tokens.slice(0, decoded.settled);
+            const updateKey = liveUpdateKey(settledTokens, s.heads);
+            const tokenKey = settledTokenKey(settledTokens);
+            // Cache only an unchanged settled prefix. New tail audio or revised evidence must be scored afresh.
+            if (!s.judged || s.judgedFor !== updateKey) {
+              if (tokenKey === s.settledFor || !tokenKey.startsWith(s.settledFor) || !s.heads.usable) s.scores.clear();
               const last = decoded.settled > 0 ? decoded.tokens[decoded.settled - 1] : undefined;
               s.judged = judgeLive(
                 ayahs,
@@ -196,7 +215,8 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
                 s.scores,
                 s.frontier,
               );
-              s.judgedFor = confirmed.length;
+              s.judgedFor = updateKey;
+              s.settledFor = tokenKey;
               s.trace.addVerdict({
                 settled: confirmed.length,
                 heardMs: last ? last.lastMs : null,
@@ -237,16 +257,19 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
         }
       })();
     } catch (e) {
+      if (s.closed) return;
       console.error("[live] start failed", e);
       setError(describe(e));
       setPhase("idle");
+    } finally {
+      s.starting = false;
     }
   };
 
   const finish = async () => {
     const s = state.current;
     const session = s.session;
-    if (!session || s.finishing) return;
+    if (s.closed || !session || s.finishing) return;
     s.finishing = true;
     s.trace.addEvent("finishPressed");
     setPhase("finishing");
@@ -255,18 +278,17 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
       let headSet: ReturnType<typeof headSetFrom> = null;
       try {
         const heads = await session.finish();
+        if (s.closed || s.session !== session) return;
         const decoded = heads.decoded();
         if (decoded) tokens = decoded.tokens.map((t) => ({ id: t.id, confidence: t.confidence }));
         headSet = headSetFrom((name) => heads.get(name));
       } catch (e) {
+        if (s.closed) return;
         console.error("[live] finish failed, using what was heard", e);
       }
       s.session = null;
-      const model = s.model;
-      const calibration = model?.calibration
-        ? model.calibration.context(model.defaultContext)
-        : null;
-      const judged = judgeFinal(ayahs, runFor(tokens), promptWords, headSet, calibration);
+      if (s.closed) return;
+      const judged = judgeFinal(ayahs, runFor(tokens), promptWords, headSet, s.calibration);
       const { evidence, mistakes } = applyHints(ayahs, judged.evidence, judged.mistakes, s.hints);
       const method = judged.method;
       onDone(
@@ -281,6 +303,7 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
         Date.now() - s.startedAt,
       );
     } catch (e) {
+      if (s.closed) return;
       console.error("[live] judging failed", e);
       s.finishing = false;
       setError(describe(e));

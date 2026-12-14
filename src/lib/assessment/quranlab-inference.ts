@@ -65,7 +65,9 @@ export async function inferRecording(audio: Blob, signal?: AbortSignal, ayahs: r
       for (let i = 0; i < mono.length; i++) mono[i] = (mono[i] ?? 0) + (samples[i] ?? 0) / decoded.numberOfChannels;
     }
     await context.close(); context = null;
-    session = await model.listen({ from: mono, sampleRate: decoded.sampleRate, pace: "fast", heads: "all" });
+    const takeContext = model.defaultContext;
+    const takeCalibration = model.calibration ? { context: takeContext, data: model.calibration.context(takeContext) } : null;
+    session = await model.listen({ from: mono, sampleRate: decoded.sampleRate, pace: "fast", heads: "all", context: takeContext });
     ensureActive();
     let latest: TajweedDecoded | null = null;
     for await (const chunk of session.chunks) { ensureActive(); latest = chunk.decoded; }
@@ -101,7 +103,7 @@ export async function inferRecording(audio: Blob, signal?: AbortSignal, ayahs: r
           frameMs: head.frameMs,
           frames: head.frames,
           classes: head.classes,
-          values: Array.from(head.values, (v) => Math.round(v * 1000) / 1000),
+          values: Array.from(head.values),
         };
     }
     const capture: RawObservation["capture"] = {
@@ -118,7 +120,7 @@ export async function inferRecording(audio: Blob, signal?: AbortSignal, ayahs: r
       capture,
       text: latest.text, tokens: latest.tokens.map((token) => ({ ...token })), settled: latest.settled, isFinal: latest.isFinal,
       heads: summarizeHeads(heads), modelVersion: model.version, referenceAvailable: model.reference !== null,
-      calibration: model.calibration ? { context: model.defaultContext, data: model.calibration.context(model.defaultContext) } : null,
+      calibration: takeCalibration,
     };
   } catch (error) {
     console.error("[tajweedformer] failed", error);

@@ -132,7 +132,7 @@ export function runEngine(input: EngineInput, heads: EngineHeads, calibration: E
  function mean(head:Posteriors|undefined,start:number,end:number,classes:number[]){if(!head || start>=head.frames || start<0)return null;end=Math.min(end,head.frames);if(end<=start)return null;let sum=0;for(let t=start;t<end;t++)for(const c of classes)sum+=head.values[t*head.classes+c] ?? 0;return sum/(end-start);}
  const qalqalah=path.flatMap((id,i)=>{const next=path[i+1];if(![3,6,9,17,22].includes(id) || (next!==undefined && vowel(next)))return [];const span=spans[i],end=span?.[2];const p_burst=end===undefined?null:mean(heads.attr_qalqalah,end+2,end+14,[1,2]);return [{i,p_burst,flagged:Object.fromEntries(durationSets.map(set=>[set,p_burst!==null && visible(cal.qalqalah.status,'qalqalah') && p_burst<(cal.qalqalah.preset_tau?.[set] ?? cal.qalqalah.tau)]))}];});
  const gemination=input.geminate.map(i=>{const span=spans[i],start=span?.[1],end=span?.[2];const p_held=start===undefined || end===undefined?null:mean(heads.gem,start,Math.max(start+1,end),[1]);return {i,p_held,flagged:Object.fromEntries(durationSets.map(set=>[set,p_held!==null && visible(cal.gemination.status,'gemination') && p_held<(cal.gemination.preset_tau?.[set] ?? cal.gemination.tau)]))};});
- const must_flag=Object.fromEntries(sets.map(set=>[set,sites.flatMap(site=>site.flagged[set].classes.map(cls=>[site.i,cls]))]));
+ const must_flag=Object.fromEntries(sets.map(set=>[set,sites.flatMap(site=>{const cls=site.flagged[set].site_class;return cls===null?[]:[[site.i,cls]];})]));
  return {path,path_word,sites,words,spans,madd,qalqalah,gemination,must_flag};
 }
 export type EngineResult=ReturnType<typeof runEngine>;
