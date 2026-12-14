@@ -509,11 +509,20 @@ export function LiveRound({ ayahs, promptWords, onStart, onStartFailed, onDone }
     <section
       lang="ar"
       dir="rtl"
-      className="grid gap-4 rounded-2xl border border-border bg-card p-5 shadow-soft"
+      // While listening, room below the card lets the last lines be brought to the middle of the screen too.
+      className={cn(
+        "grid gap-4 rounded-2xl border border-border bg-card p-5 shadow-soft",
+        phase === "listening" && "mb-[40vh]",
+      )}
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <p className="text-sm text-muted-foreground" role="status">
+      {/* Pinned under the site header: the status, the buttons and the progress stay where they are while the
+          passage moves under them. The status line has a fixed height, whatever the message says. */}
+      <div
+        data-live-pinned
+        className="sticky top-16 z-20 -mx-5 -mt-5 grid gap-3 rounded-t-2xl border-b border-border/60 bg-card px-5 pb-3 pt-5"
+      >
+        <div className="flex min-h-10 items-center gap-3">
+          <p className="min-w-0 text-sm text-muted-foreground" role="status">
             {phase === "idle" &&
               "اضغط «ابدأ الاستماع» ثم اقرأ بعد المقطع الظاهر. تظهر كل كلمة بعد أن تنطقها."}
             {phase === "starting" &&
@@ -535,7 +544,7 @@ export function LiveRound({ ayahs, promptWords, onStart, onStartFailed, onDone }
             {phase === "finishing" && "جارٍ إنهاء الجولة وإعداد المراجعة…"}
           </p>
           {phase === "listening" && (
-            <span className="rounded-full bg-muted px-2.5 py-0.5 font-sans text-xs tabular-nums text-foreground">
+            <span className="shrink-0 rounded-full bg-muted px-2.5 py-0.5 font-sans text-xs tabular-nums text-foreground">
               {formatDuration(elapsedMs)}
             </span>
           )}
@@ -573,6 +582,27 @@ export function LiveRound({ ayahs, promptWords, onStart, onStartFailed, onDone }
             </Button>
           )}
         </div>
+
+        {view && totalRecitableWords > 0 && (
+          <div className="grid gap-1.5">
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span>
+                التقدّم: {revealedCount} من {totalRecitableWords} كلمة ({progressPct}%)
+              </span>
+              <span>
+                {view.method === "readout"
+                  ? `مقياس Quran Lab (${PRESET_OPTIONS.find((o) => o.value === state.current.preset)?.label ?? "عادي"})`
+                  : "مقارنة الحروف (احتياطية)"}
+              </span>
+            </div>
+            <div className="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+              <div
+                className="h-full rounded-full bg-primary transition-all duration-300"
+                style={{ width: `${progressPct}%` }}
+              />
+            </div>
+          </div>
+        )}
       </div>
 
       {phase === "idle" && (
@@ -610,27 +640,6 @@ export function LiveRound({ ayahs, promptWords, onStart, onStartFailed, onDone }
 
       {view && (
         <>
-          {totalRecitableWords > 0 && (
-            <div className="grid gap-1.5">
-              <div className="flex items-center justify-between text-xs text-muted-foreground">
-                <span>
-                  التقدّم: {revealedCount} من {totalRecitableWords} كلمة ({progressPct}%)
-                </span>
-                <span>
-                  {view.method === "readout"
-                    ? `مقياس Quran Lab (${PRESET_OPTIONS.find((o) => o.value === state.current.preset)?.label ?? "عادي"})`
-                    : "مقارنة الحروف (احتياطية)"}
-                </span>
-              </div>
-              <div className="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
-                <div
-                  className="h-full rounded-full bg-primary transition-all duration-300"
-                  style={{ width: `${progressPct}%` }}
-                />
-              </div>
-            </div>
-          )}
-
           {view.blocked.length > 0 && (
             <div
               role="status"
