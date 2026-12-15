@@ -27,11 +27,15 @@ const casesWithHeads = cases.filter((item) => item.heads || item.heads_from);
 function headsFor(item: VectorCase): EngineHeads {
   const source = item.heads ? item : cases.find((other) => other.id === item.heads_from);
   if (!source?.heads) throw new Error(`Missing official heads: ${item.id}`);
-  const heads = Object.fromEntries(Object.entries(source.heads).map(([name, head]) => {
-    const bytes = Buffer.from(head.float32le_base64, "base64");
-    const values = Array.from({ length: bytes.length / 4 }, (_, index) => bytes.readFloatLE(index * 4));
-    return [name, { frames: head.frames, classes: head.classes, values }];
-  }));
+  const heads = Object.fromEntries(
+    Object.entries(source.heads).map(([name, head]) => {
+      const bytes = Buffer.from(head.float32le_base64, "base64");
+      const values = Array.from({ length: bytes.length / 4 }, (_, index) =>
+        bytes.readFloatLE(index * 4),
+      );
+      return [name, { frames: head.frames, classes: head.classes, values }];
+    }),
+  );
   return heads as unknown as EngineHeads;
 }
 
@@ -42,7 +46,8 @@ function calibrationFor(item: VectorCase): EngineCalibration {
     let target = calibration;
     for (const key of keys.slice(0, -1)) {
       const next = target[key];
-      if (!next || typeof next !== "object" || Array.isArray(next)) throw new Error(`Invalid vector patch: ${path}`);
+      if (!next || typeof next !== "object" || Array.isArray(next))
+        throw new Error(`Invalid vector patch: ${path}`);
       target = next as Record<string, unknown>;
     }
     const key = keys.at(-1);
@@ -55,9 +60,13 @@ function calibrationFor(item: VectorCase): EngineCalibration {
 /** Compare every published value, preserving the official tolerances and all exact flags. */
 function compare(actual: unknown, expected: unknown, path: string): void {
   if (typeof expected === "number") {
-    const tolerance = /llr_|fused/.test(path) ? vectors.tolerance.llr
-      : /p_burst|p_held/.test(path) ? vectors.tolerance.probability
-      : /\.ratio$/.test(path) ? vectors.tolerance.ratio : 0;
+    const tolerance = /llr_|fused/.test(path)
+      ? vectors.tolerance.llr
+      : /p_burst|p_held/.test(path)
+        ? vectors.tolerance.probability
+        : /\.ratio$/.test(path)
+          ? vectors.tolerance.ratio
+          : 0;
     expect(typeof actual, path).toBe("number");
     expect(Math.abs(Number(actual) - expected), path).toBeLessThanOrEqual(tolerance);
   } else if (Array.isArray(expected)) {
@@ -68,7 +77,8 @@ function compare(actual: unknown, expected: unknown, path: string): void {
   } else if (expected !== null && typeof expected === "object") {
     expect(actual !== null && typeof actual === "object", path).toBe(true);
     if (actual === null || typeof actual !== "object") return;
-    for (const [key, value] of Object.entries(expected)) compare((actual as Record<string, unknown>)[key], value, `${path}.${key}`);
+    for (const [key, value] of Object.entries(expected))
+      compare((actual as Record<string, unknown>)[key], value, `${path}.${key}`);
   } else {
     expect(actual, path).toEqual(expected);
   }
@@ -76,15 +86,37 @@ function compare(actual: unknown, expected: unknown, path: string): void {
 
 describe("Official whole-take engine vectors (not learner accuracy)", () => {
   it("uses the exact published calibration", () => {
-    expect(createHash("sha256").update(vectors.calibration).digest("hex")).toBe(vectors.model.calibration_sha256);
+    expect(createHash("sha256").update(vectors.calibration).digest("hex")).toBe(
+      vectors.model.calibration_sha256,
+    );
     expect(casesWithHeads.length).toBe(29);
   });
   for (const item of casesWithHeads) {
-    it(item.id, () => {
-      const result = runEngine(item.input, headsFor(item), calibrationFor(item), item.context, item.opt_in);
-      for (const key of ["path", "path_word", "sites", "words", "spans", "madd", "qalqalah", "gemination", "must_flag"] as const) {
-        compare(result[key], item[key], key);
-      }
-    }, 30000);
+    it(
+      item.id,
+      () => {
+        const result = runEngine(
+          item.input,
+          headsFor(item),
+          calibrationFor(item),
+          item.context,
+          item.opt_in,
+        );
+        for (const key of [
+          "path",
+          "path_word",
+          "sites",
+          "words",
+          "spans",
+          "madd",
+          "qalqalah",
+          "gemination",
+          "must_flag",
+        ] as const) {
+          compare(result[key], item[key], key);
+        }
+      },
+      30000,
+    );
   }
 });

@@ -28,7 +28,17 @@ export interface RawObservation {
 function summarizeHeads(heads: TajweedHeads): RawObservation["heads"] {
   return heads.names.flatMap((name) => {
     const head = heads.get(name);
-    return head ? [{ name, frameMs: head.frameMs, frames: head.frames, classes: head.classes, sample: Array.from(head.values.slice(0, 8)) }] : [];
+    return head
+      ? [
+          {
+            name,
+            frameMs: head.frameMs,
+            frames: head.frames,
+            classes: head.classes,
+            sample: Array.from(head.values.slice(0, 8)),
+          },
+        ]
+      : [];
   });
 }
 
@@ -36,7 +46,11 @@ let active = false;
 /** Decode the ONE existing MediaRecorder recording locally; no second microphone is opened.
  * listen({from: samples}) is the documented own-audio path. No silence cutoff: consume all ayahs.
  */
-export async function inferRecording(audio: Blob, signal?: AbortSignal, ayahs: readonly Ayah[] = []): Promise<RawObservation> {
+export async function inferRecording(
+  audio: Blob,
+  signal?: AbortSignal,
+  ayahs: readonly Ayah[] = [],
+): Promise<RawObservation> {
   if (active) throw new QuranLabFailure("inference");
   active = true;
   let session: TajweedSession | null = null;
@@ -49,7 +63,9 @@ export async function inferRecording(audio: Blob, signal?: AbortSignal, ayahs: r
   };
   // The recording is already complete and is decoded offline, so a hidden tab no longer cancels it;
   // only the user's cancel button or leaving the round does.
-  const ensureActive = () => { if (interrupted || signal?.aborted) throw new QuranLabFailure("interrupted"); };
+  const ensureActive = () => {
+    if (interrupted || signal?.aborted) throw new QuranLabFailure("interrupted");
+  };
   signal?.addEventListener("abort", cancel);
   try {
     ensureActive();
@@ -62,15 +78,28 @@ export async function inferRecording(audio: Blob, signal?: AbortSignal, ayahs: r
     const mono = new Float32Array(decoded.length);
     for (let channel = 0; channel < decoded.numberOfChannels; channel++) {
       const samples = decoded.getChannelData(channel);
-      for (let i = 0; i < mono.length; i++) mono[i] = (mono[i] ?? 0) + (samples[i] ?? 0) / decoded.numberOfChannels;
+      for (let i = 0; i < mono.length; i++)
+        mono[i] = (mono[i] ?? 0) + (samples[i] ?? 0) / decoded.numberOfChannels;
     }
-    await context.close(); context = null;
+    await context.close();
+    context = null;
     const takeContext = model.defaultContext;
-    const takeCalibration = model.calibration ? { context: takeContext, data: model.calibration.context(takeContext) } : null;
-    session = await model.listen({ from: mono, sampleRate: decoded.sampleRate, pace: "fast", heads: "all", context: takeContext });
+    const takeCalibration = model.calibration
+      ? { context: takeContext, data: model.calibration.context(takeContext) }
+      : null;
+    session = await model.listen({
+      from: mono,
+      sampleRate: decoded.sampleRate,
+      pace: "fast",
+      heads: "all",
+      context: takeContext,
+    });
     ensureActive();
     let latest: TajweedDecoded | null = null;
-    for await (const chunk of session.chunks) { ensureActive(); latest = chunk.decoded; }
+    for await (const chunk of session.chunks) {
+      ensureActive();
+      latest = chunk.decoded;
+    }
     ensureActive();
     const heads = await session.finish();
     ensureActive();
@@ -86,11 +115,19 @@ export async function inferRecording(audio: Blob, signal?: AbortSignal, ayahs: r
         reference = [];
         for (const ayah of ayahs) {
           const units = await model.reference.units(ayah.surahNumber, ayah.ayahNumber);
-          reference.push({ ayahKey: ayah.key, units: [...units.units], words: [...units.words], wordCount: units.wordCount });
+          reference.push({
+            ayahKey: ayah.key,
+            units: [...units.units],
+            words: [...units.words],
+            wordCount: units.wordCount,
+          });
         }
       } catch (error) {
         reference = null;
-        referenceError = error instanceof Error ? `${error.name}: ${error.message}`.slice(0, 200) : String(error).slice(0, 200);
+        referenceError =
+          error instanceof Error
+            ? `${error.name}: ${error.message}`.slice(0, 200)
+            : String(error).slice(0, 200);
       }
     } else if (!model.reference) {
       referenceError = "model.reference is null for this build";
@@ -110,21 +147,39 @@ export async function inferRecording(audio: Blob, signal?: AbortSignal, ayahs: r
       vocab: Array.from({ length: model.tokens.count }, (_, id) => model.tokens.name(id)),
       blankId: model.tokens.blank,
       wordBarId: model.tokens.wordBar,
-      words: latest.words.map((word) => ({ index: word.index, text: word.text, tokenIds: word.tokens.map((token) => token.id), confidence: word.confidence })),
-      frames: latest.frames.map((frame) => [frame.top1, round(frame.top1LogProb), round(frame.margin)]),
+      words: latest.words.map((word) => ({
+        index: word.index,
+        text: word.text,
+        tokenIds: word.tokens.map((token) => token.id),
+        confidence: word.confidence,
+      })),
+      frames: latest.frames.map((frame) => [
+        frame.top1,
+        round(frame.top1LogProb),
+        round(frame.margin),
+      ]),
       reference,
       referenceError,
       heads: fullHeads,
     };
     return {
       capture,
-      text: latest.text, tokens: latest.tokens.map((token) => ({ ...token })), settled: latest.settled, isFinal: latest.isFinal,
-      heads: summarizeHeads(heads), modelVersion: model.version, referenceAvailable: model.reference !== null,
+      text: latest.text,
+      tokens: latest.tokens.map((token) => ({ ...token })),
+      settled: latest.settled,
+      isFinal: latest.isFinal,
+      heads: summarizeHeads(heads),
+      modelVersion: model.version,
+      referenceAvailable: model.reference !== null,
       calibration: takeCalibration,
     };
   } catch (error) {
     console.error("[tajweedformer] failed", error);
-    const reason: QuranLabError = interrupted ? "interrupted" : error instanceof QuranLabFailure ? error.reason : classifyQuranLabError(error);
+    const reason: QuranLabError = interrupted
+      ? "interrupted"
+      : error instanceof QuranLabFailure
+        ? error.reason
+        : classifyQuranLabError(error);
     throw new QuranLabFailure(reason);
   } finally {
     if (session) await session.cancel().catch(() => undefined);

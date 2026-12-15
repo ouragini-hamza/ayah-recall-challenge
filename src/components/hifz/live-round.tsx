@@ -8,7 +8,14 @@ import { mapAlignedCorrections, type AlignedAyahEvidence } from "@/lib/assessmen
 import { headSetFrom, judgeFinal } from "@/lib/assessment/final-judge";
 import { applyHints, nextHintWord, type HintedWord } from "@/lib/assessment/hints";
 import { quranLab } from "@/lib/assessment/quranlab";
-import { HeadAccumulator, judgeLive, liveUpdateKey, settledTokenKey, LIVE_PRESET, type LiveJudgement } from "@/lib/assessment/live-judge";
+import {
+  HeadAccumulator,
+  judgeLive,
+  liveUpdateKey,
+  settledTokenKey,
+  LIVE_PRESET,
+  type LiveJudgement,
+} from "@/lib/assessment/live-judge";
 import { downloadJson, LiveTrace } from "@/lib/assessment/live-trace";
 import type { ExpectedAyahUnits, UnitRun, WordRef } from "@/lib/assessment/unit-diff";
 import type { WordScore } from "@/lib/assessment/word-readout";
@@ -162,7 +169,14 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
       });
       const session = await model.listen({
         context: model.defaultContext,
-        heads: ["log_probs", "inter1_log_probs", "timing_log_probs", "gem", "attr_qalqalah", "conf"],
+        heads: [
+          "log_probs",
+          "inter1_log_probs",
+          "timing_log_probs",
+          "gem",
+          "attr_qalqalah",
+          "conf",
+        ],
         onEvent: (event) => {
           const { type, ...rest } = event;
           s.trace.addEvent(type, rest);
@@ -203,7 +217,12 @@ export function LiveRound({ ayahs, promptWords, onDone }: LiveRoundProps) {
             const tokenKey = settledTokenKey(settledTokens);
             // Cache only an unchanged settled prefix. New tail audio or revised evidence must be scored afresh.
             if (!s.judged || s.judgedFor !== updateKey) {
-              if (tokenKey === s.settledFor || !tokenKey.startsWith(s.settledFor) || !s.heads.usable) s.scores.clear();
+              if (
+                tokenKey === s.settledFor ||
+                !tokenKey.startsWith(s.settledFor) ||
+                !s.heads.usable
+              )
+                s.scores.clear();
               const last = decoded.settled > 0 ? decoded.tokens[decoded.settled - 1] : undefined;
               s.judged = judgeLive(
                 ayahs,

@@ -36,7 +36,9 @@ export interface HeadChunk {
 }
 
 /** Only settled sounds affect tracking; tentative words are not evidence of an omission. */
-export function settledTokenKey(tokens: readonly { id: number; confidence: number | null; lastMs: number }[]): string {
+export function settledTokenKey(
+  tokens: readonly { id: number; confidence: number | null; lastMs: number }[],
+): string {
   return tokens.map((token) => `${token.id}:${token.confidence}:${token.lastMs};`).join("");
 }
 
@@ -60,16 +62,32 @@ export class HeadAccumulator {
   private ok = true;
 
   /** `takeFrames`: how many frames the take has so far according to the decoded layer, to cross-check. */
-  add(log: HeadChunk | null, inter: HeadChunk | null, takeFrames: number | null, firstFrame?: number): void {
+  add(
+    log: HeadChunk | null,
+    inter: HeadChunk | null,
+    takeFrames: number | null,
+    firstFrame?: number,
+  ): void {
     if (!this.ok) return;
-    if (!log || !inter || log.frames !== inter.frames || log.classes !== inter.classes ||
-      !Number.isInteger(log.frames) || log.frames <= 0 || !Number.isInteger(log.classes) || log.classes <= 0 ||
-      log.values.length !== log.frames * log.classes || inter.values.length !== inter.frames * inter.classes ||
-      !Number.isFinite(log.frameMs) || log.frameMs <= 0 || log.frameMs !== inter.frameMs ||
+    if (
+      !log ||
+      !inter ||
+      log.frames !== inter.frames ||
+      log.classes !== inter.classes ||
+      !Number.isInteger(log.frames) ||
+      log.frames <= 0 ||
+      !Number.isInteger(log.classes) ||
+      log.classes <= 0 ||
+      log.values.length !== log.frames * log.classes ||
+      inter.values.length !== inter.frames * inter.classes ||
+      !Number.isFinite(log.frameMs) ||
+      log.frameMs <= 0 ||
+      log.frameMs !== inter.frameMs ||
       (firstFrame !== undefined && firstFrame !== this.frames) ||
       (this.frames > 0 && this.frameLength !== log.frameMs) ||
       Array.from(log.values).some((v) => Number.isNaN(v) || v === Infinity) ||
-      Array.from(inter.values).some((v) => Number.isNaN(v) || v === Infinity)) {
+      Array.from(inter.values).some((v) => Number.isNaN(v) || v === Infinity)
+    ) {
       this.ok = false;
       return;
     }

@@ -3,7 +3,10 @@ import { HeadAccumulator, liveUpdateKey, settledTokenKey, type HeadChunk } from 
 
 // Control-path tests only: these inputs do not simulate recitation or measure model accuracy.
 const head = (frames: number, frameMs = 40): HeadChunk => ({
-  frames, frameMs, classes: 2, values: new Float32Array(frames * 2).fill(-1),
+  frames,
+  frameMs,
+  classes: 2,
+  values: new Float32Array(frames * 2).fill(-1),
 });
 const token = { id: 3, confidence: 0.9, lastMs: 40 };
 
@@ -16,7 +19,9 @@ describe("Live evidence refresh", () => {
   it("refreshes changed confidence and timing at the same settled count", () => {
     const acc = new HeadAccumulator();
     acc.add(head(2), head(2), 2, 0);
-    expect(liveUpdateKey([token], acc)).not.toBe(liveUpdateKey([{ ...token, confidence: null }], acc));
+    expect(liveUpdateKey([token], acc)).not.toBe(
+      liveUpdateKey([{ ...token, confidence: null }], acc),
+    );
     expect(liveUpdateKey([token], acc)).not.toBe(liveUpdateKey([{ ...token, lastMs: 80 }], acc));
   });
   it("refreshes when delayed tail audio arrives without another settled sound", () => {

@@ -1,20 +1,22 @@
 # Quran Lab setup
 - [x] Inspect uploaded live-accuracy brief and microphone → SDK chunks → live/final judging paths.
 - [x] Owner clarified scope: small live tracking improvements, no new judgement layers or threshold changes; official final check at each round's end; preserve current judge until replacement is verified.
-- [ ] Fix stale live updates and ensure the take uses the same context as its calibration; add focused regression tests.
-- [ ] Validate the official engine against published vectors before changing final feedback; preserve current judge if that verification fails.
-- [ ] After that decision, verify whole-take engine against official vectors, connect supported feedback, and test recording/review/history without invented model observations.
+- [x] Fix stale live updates, invalidate revised-evidence caches, validate chunk shape/continuity, pin calibration context, and prevent startup/finish results after unmount; 15 focused control-path tests added.
+- [x] Validate the official engine offline: all 29 cases with heads pass at the published tolerances, plus calibration integrity. Fix must_flag to use each site's winning class, not every flagged alternative. No thresholds changed.
+- [ ] Run real official SDK clip and connect supported final feedback: blocked by missing VITE_QURANLAB_KEY in current preview (.env.local and .env.production.local absent). Legacy live/final judges preserved; no Shadow outputs promoted.
+- [ ] Verify recording/review/history with real model input: blocked by the same missing browser key. Preview navigation and missing-key state verified, but not a live recitation.
 - [ ] Measure precision/recall on independently labelled real recitations covering substitutions, omissions, repetitions, self-correction, pauses, and delayed partial results; current tests do not establish those rates.
 - [x] Read and integrity-check official skill 3.1.35 and web/sharing/engine/setup references.
 - [x] Exchange uploaded authorization; assistant sign-in is owner-readable outside the project; personal workspace has no organisations.
-- [x] Confirm existing development key permits the preview and localhost; preserve it. Existing production key already lists preview and production HTTPS origins.
-- [x] Move existing browser keys to ignored local environment files; remove the value from tracked .env without rotating either key. Production deployment must supply VITE_QURANLAB_KEY separately.
-- [x] Run existing full suite: 14 files, 138 tests passed. These do not establish model accuracy or official engine compliance.
+- [x] Prior setup checked development/production origins; that historical check does not establish credential availability now.
+- [ ] Restore browser-key configuration outside Git: current local environment files and runtime key are absent. Supply development/production VITE_QURANLAB_KEY separately; never paste it in chat.
+- [x] Current full suite: 17 files, 183 tests passed. Official vectors verify engine computation; lifecycle tests do not establish learner accuracy.
 - [ ] Activate official skill and record its setup note.
-- [ ] SDK 4.1.0 upgrade approved; install and verify.
+- [x] SDK 4.1.0 is installed and kept pinned; official service now recommends web 4.1.2, reported without upgrading.
 - [ ] Official whole-take engine replacement approved; preserve recording/review/manual flow and test the official vectors.
 - [ ] Official sharing integration: current code forces sharing off, contrary to the current official consent workflow; correct with the approved SDK/engine work, without a custom audio upload.
 - [ ] Finish sample-clip inference and client.diagnose in the real browser.
 - [ ] Complete truthful portal declaration, existing app icon upload when available, and final setup/check after launch.
-- [ ] Check lint and preview build signal; production build/typecheck are harness-managed, not manually run.
+- [x] Modified TypeScript files pass ESLint; full suite passes (183/183), latest automatic build says build OK. Production build/typecheck remain harness-managed, not manually run.
+- [x] Browser check at 890×646 and 390×844: setup → exam → start reaches missing_key without runtime errors or horizontal overflow. Real-model flow remains blocked, not verified.
 - [ ] Verify recording, per-round review, next round, history, and mobile layout after approved changes; preserve existing manual assessment and in-memory audio.

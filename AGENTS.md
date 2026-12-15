@@ -17,7 +17,7 @@
 - Active session state is in-memory React context (`src/lib/session/session-context.tsx`); history persists to localStorage without audio — recordings must never be persisted or uploaded.
 - Review text is rendered exactly as returned by the source; only the prompt excerpt may trim (first words, Basmalah prefix skipped).
 - Correction mapping lives in `src/lib/assessment/corrections.ts`: accept only provider-aligned evidence for the locked ayah keys and exact source text, revalidate spans before rendering, and fail ambiguous/invalid evidence to Needs review rather than invent judgments.
-- The official SDK is dynamically imported from browser user actions through the singleton loader in `quranlab.ts`; disable sharing before takes to preserve audio privacy. SDK 4 always sends anonymous daily counts and durations (never audio or text); it has no analytics switch.
+- Load the SDK on user actions via `quranlab.ts`; disable sharing before takes. SDK 4 has mandatory anonymous counts/durations, no audio/text. Pin each take to its calibration context; refresh on settled evidence or relevant tail audio, not just token count, to avoid stale tracking.
 - Post-round inference uses documented `model.listen({ from: monoSamples, sampleRate, pace: 'fast' })` on the existing recording, without silence truncation or a second microphone; it is cancelled by the cancel button or when the round unmounts (not when the tab is merely hidden, because the recording is already complete); playback is retained only in memory.
 - Sound-level judging lives in `src/lib/assessment/unit-diff.ts`: it aligns the sounds TajweedFormer heard with the expected units of each ayah (`model.reference.units`) and projects differences onto Uthmani words through `corrections.ts`. It is tested on a real capture (An-Nahl 16:59). Thresholds are not yet calibrated: a differing sound heard below `LOW_CONFIDENCE` is flagged for review. The older speech-to-text word comparison (`word-diff.ts`, `?provider=words`) is a fallback: it cannot catch mistakes the Quran speech model autocorrects.
 - One mistake type for the learner: every faulty word is shown the same way (red) with an Expected/Recited popup (`IssueDetail` on the issue). The four `CorrectionCategory` values remain internal to the contract (they pick the Arabic wording) but are never shown as separate types.
@@ -26,7 +26,7 @@
 - The first mistake counts: a word read wrongly and then re-read correctly stays wrong (greedy: `prior`; readout: any complete attempt scoring over the threshold).
 - Raw model output (`RawObservation`) stays in the live session only and is excluded from local history; the UI offers a JSON download (no audio) for tuning the judge.
 
-- Never infer the model version from the npm SDK version. Display the exact `model.version` returned at runtime. The project is on SDK 4.0.2 (pinned).
+- Display runtime `model.version`, never the SDK version as the model version. SDK 4.1.0 is pinned.
 - Browser keys are origin-restricted and read only from `VITE_QURANLAB_KEY` in ignored `.env.local` (development) or `.env.production.local` (production); deployment must supply the production variable separately so credentials are never committed. Never put a desktop key in browser configuration.
 
 
@@ -39,4 +39,4 @@ The skill keeps itself current by one rule, its first section ("Before anything 
 <!-- quranlab-sdk:end -->
 
 ## Quran Lab setup verification
-- The pre-existing live/unit-diff/word-readout judge is not yet verified against the official engine vectors; preserve it until the owner approves replacement, and never describe existing unit tests as model-accuracy verification.
+- Keep the legacy judge until the official engine passes vectors and a real SDK clip. Engine vectors pass offline; the clip is blocked by missing browser credentials. Neither proves learner accuracy.
