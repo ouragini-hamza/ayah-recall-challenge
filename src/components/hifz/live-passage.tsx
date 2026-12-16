@@ -5,7 +5,6 @@ import { sourceWords, type AlignedAyahEvidence } from "@/lib/assessment/correcti
 import type { Ayah } from "@/lib/quran/types";
 import type { HintedWord } from "@/lib/assessment/hints";
 import type { WordRef } from "@/lib/assessment/unit-diff";
-import { centerInView } from "@/lib/scroll-center";
 import { cn } from "@/lib/utils";
 import { IssuePopover } from "./issue-popover";
 
@@ -52,16 +51,9 @@ export function LivePassage({
   const activeEdgeRef = useRef<HTMLSpanElement | null>(null);
   const progressSignature = `${revealedUntil.join(",")}|${blocked.length}|${hinted.length}|${active ? 1 : 0}`;
 
-  // Nothing is shown yet: there is no line to follow, and moving the page would only be a jolt.
-  const anyShown =
-    revealedUntil.some((until) => until > 0) || blocked.length > 0 || hinted.length > 0;
-
   useEffect(() => {
-    const el = activeEdgeRef.current;
-    if (!el || !anyShown) return;
-    // The line being read stays in the middle of what is visible below the pinned header.
-    centerInView(el);
-  }, [progressSignature, anyShown]);
+    activeEdgeRef.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+  }, [progressSignature]);
 
   const showCursor = active && !completed && blocked.length === 0;
   // Find the first ayah whose last real word has not been revealed yet.
