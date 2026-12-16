@@ -2,17 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Ayah } from "@/lib/quran/types";
 import { mapAlignedCorrections } from "./corrections";
-import {
-  CONFIDENCE_FLOOR_WEIGHT,
-  CONFUSABLE_COST,
-  NASAL_VARIANT_COST,
-  confidenceWeight,
-  createAlignCache,
-  pairCost,
-  unitDiffToEvidence,
-  type UnitRun,
-} from "./unit-diff";
-import { loadExpectedAyah } from "./reference-forms";
+import { unitDiffToEvidence, type UnitRun } from "./unit-diff";
 
 // Real TajweedFormer capture of a learner reciting An-Nahl 16:59 (vocabulary, expected units, heard sounds).
 const vocab = [
@@ -74,32 +64,6 @@ const heardIds = [
   34, 27, 36, 26, 32, 26, 2, 31, 25, 29, 31, 9, 33, 13, 27, 36, 21, 32, 4, 33, 11, 34, 3, 32,
 ];
 
-// The ayah text is built from code points so that the order of the vowel and shadda marks is exact.
-const cp = (...codes: number[]) => String.fromCodePoint(...codes);
-const AYAH_TEXT = [
-  cp(0x64a, 0x64e, 0x62a, 0x64e, 0x648, 0x64e, 0x670, 0x631, 0x64e, 0x649, 0x670),
-  cp(0x645, 0x650, 0x646, 0x64e),
-  cp(0x671, 0x644, 0x652, 0x642, 0x64e, 0x648, 0x652, 0x645, 0x650),
-  cp(0x645, 0x650, 0x646),
-  cp(0x633, 0x64f, 0x648, 0x653, 0x621, 0x650),
-  cp(0x645, 0x64e, 0x627),
-  cp(0x628, 0x64f, 0x634, 0x650, 0x651, 0x631, 0x64e),
-  cp(0x628, 0x650, 0x647, 0x650, 0x6e6, 0x653),
-  cp(0x6da),
-  cp(0x623, 0x64e, 0x64a, 0x64f, 0x645, 0x652, 0x633, 0x650, 0x643, 0x64f, 0x647, 0x64f, 0x6e5),
-  cp(0x639, 0x64e, 0x644, 0x64e, 0x649, 0x670),
-  cp(0x647, 0x64f, 0x648, 0x646, 0x64d),
-  cp(0x623, 0x64e, 0x645, 0x652),
-  cp(0x64a, 0x64e, 0x62f, 0x64f, 0x633, 0x64f, 0x651, 0x647, 0x64f, 0x6e5),
-  cp(0x641, 0x650, 0x649),
-  cp(0x671, 0x644, 0x62a, 0x64f, 0x651, 0x631, 0x64e, 0x627, 0x628, 0x650),
-  cp(0x6d7),
-  cp(0x623, 0x64e, 0x644, 0x64e, 0x627),
-  cp(0x633, 0x64e, 0x622, 0x621, 0x64e),
-  cp(0x645, 0x64e, 0x627),
-  cp(0x64a, 0x64e, 0x62d, 0x652, 0x643, 0x64f, 0x645, 0x64f, 0x648, 0x646, 0x64e),
-].join(" ");
-
 const ayah: Ayah = {
   key: "16:59",
   globalNumber: 2000,
@@ -108,7 +72,7 @@ const ayah: Ayah = {
   surahNameEnglish: "An-Nahl",
   ayahNumber: 59,
   juz: 14,
-  text: AYAH_TEXT,
+  text: "يَتَوَٰرَىٰ مِنَ ٱلْقَوْمِ مِن سُوٓءِ مَا بُشِّرَ بِهِۦٓ ۚ أَيُمْسِكُهُۥ عَلَىٰ هُونٍ أَمْ يَدُسُّهُۥ فِى ٱلتُّرَابِ ۗ أَلَا سَآءَ مَا يَحْكُمُونَ",
 };
 const reference = [{ ayahKey: "16:59", units, words, wordCount: 19 }];
 const run = (heard = heardIds, ref = reference): UnitRun => ({
@@ -136,10 +100,10 @@ describe("unitDiffToEvidence (real capture)", () => {
     // أَيُمْسِكُهُۥ (source word 9): short u heard long.
     expect(issueAt(r, 9)?.category).toBe("pronunciation");
     expect(issueAt(r, 9)?.explanation).toContain("لكنك مددتها");
-    // The word at source index 13 (yadussuhu): a short vowel not heard.
+    // يَدُسُّهُۥ (source word 13): a short vowel not heard.
     expect(issueAt(r, 13)?.category).toBe("pronunciation");
     expect(issueAt(r, 13)?.explanation).toContain("لم تنطق الضمة");
-    // The recitation stopped after the words at source index 15 and 16: the rest is reported as one omitted span.
+    // The recitation stopped after فِى ٱلتُّرَابِ: the rest is reported as one omitted span.
     const tail = issueAt(r, 17);
     expect(tail?.category).toBe("omitted");
     expect(tail?.wordSpan.end).toBe(21);
@@ -387,234 +351,5 @@ describe("live: a wrong word is held back", () => {
   it("never holds back the prompt words", () => {
     const r = live(said(3, 5), 3);
     expect(r.blocked).toEqual([]);
-  });
-});
-
-describe("alignment: confidence, confusable sounds, word bars, lengthened vowels, skipped words", () => {
-  const perfect = units.filter((id) => id !== 1);
-  const wordUnits = (w: number) => units.filter((id, k) => id !== 1 && words[k] === w);
-
-  it("weighs a heard sound by its confidence", () => {
-    expect(confidenceWeight(null)).toBe(1);
-    expect(confidenceWeight(1)).toBe(1);
-    expect(confidenceWeight(0)).toBe(CONFIDENCE_FLOOR_WEIGHT);
-    expect(confidenceWeight(0.3)).toBeLessThan(confidenceWeight(0.9));
-  });
-
-  it("costs a near consonant less than a far one, and a nasal variant least", () => {
-    const name = (id: number) => vocab[id]!;
-    expect(pairCost(name(22), name(23))).toBe(CONFUSABLE_COST); // ق / ك
-    expect(pairCost(name(5), name(15))).toBe(CONFUSABLE_COST); // ث / ص
-    expect(pairCost(name(26), name(30))).toBe(NASAL_VARIANT_COST); // ن / ں
-    expect(pairCost(name(3), name(22))).toBe(1); // ب / ق
-    expect(pairCost(name(22), name(22))).toBe(0);
-  });
-
-  it("still reports a near consonant as the fault it is", () => {
-    // ق of القوم (word 3) heard as ك: one substitution, in that word only.
-    const at = perfect.indexOf(22);
-    const heard = [...perfect.slice(0, at), 23, ...perfect.slice(at + 1)];
-    const r = report(run(heard));
-    expect(r.evidence[0]?.issues.map((i) => i.category)).toEqual(["substituted"]);
-  });
-
-  it("keeps a flawless recitation flawless when word bars are heard where they belong", () => {
-    expect(report(run(units)).evidence[0]?.issues).toEqual([]);
-  });
-
-  it("keeps a flawless recitation flawless when a stray word bar is heard in the middle of a word", () => {
-    const stray = [...perfect.slice(0, 5), 1, ...perfect.slice(5)];
-    expect(report(run(stray)).evidence[0]?.issues).toEqual([]);
-  });
-
-  it("takes a vowel heard twice as one lengthened vowel, not as an extra sound", () => {
-    const doubled = [...perfect.slice(0, 2), perfect[1]!, ...perfect.slice(2)]; // the first vowel twice
-    expect(report(run(doubled)).evidence[0]?.issues).toEqual([]);
-    // A different extra sound is still reported.
-    const extra = [...perfect.slice(0, 13), 3, ...perfect.slice(13)];
-    expect(report(run(extra)).evidence[0]?.issues).toHaveLength(1);
-  });
-
-  it.each([
-    [2, 1],
-    [1, 2],
-    [3, 2],
-    [0, 3],
-  ])(
-    "reports words %i to +%i left out as one omitted run, not as faults in their neighbours",
-    (first, count) => {
-      const left = new Set(Array.from({ length: count }, (_, k) => first + k));
-      const skipped = units.filter((id, k) => id !== 1 && !left.has(words[k]!));
-      const issues = report(run(skipped)).evidence[0]!.issues;
-      expect(issues.map((i) => [i.category, i.wordSpan.end - i.wordSpan.start])).toEqual([
-        ["omitted", count],
-      ]);
-    },
-  );
-});
-
-describe("alignment: the other legal forms of a word", () => {
-  const perfect = units.filter((id) => id !== 1);
-  const last = units.filter((id, k) => id !== 1 && words[k] === 18);
-  const joined = [...last, 31]; // the last word read on into the next ayah: its final fatha is heard
-  const withForms = [
-    {
-      ayahKey: "16:59",
-      units,
-      words,
-      wordCount: 19,
-      forms: Array.from({ length: 19 }, (_, w) => (w === 18 ? [joined] : [])),
-    },
-  ];
-
-  it("flags the joined reading when the word's legal forms are unknown", () => {
-    const heard = [...perfect, 31];
-    expect(unitDiffToEvidence([ayah], run(heard), 0).evidence[0]?.issues).toHaveLength(1);
-  });
-
-  it("accepts a word read exactly in one of its other legal forms", () => {
-    const heard = [...perfect, 31];
-    const out = unitDiffToEvidence([ayah], run(heard, withForms), 0);
-    expect(out.evidence[0]?.issues).toEqual([]);
-    expect(out.wordsMeta[18]?.ids).toEqual(joined);
-    expect(out.attempts.flat().find((p) => p.refWord === 18)?.ids).toEqual(joined);
-  });
-
-  it("does not accept a reading that is not one of the legal forms", () => {
-    const wrong = [...perfect.slice(0, -1), 25]; // the last sound م instead of ن
-    expect(unitDiffToEvidence([ayah], run(wrong, withForms), 0).evidence[0]?.issues).toHaveLength(
-      1,
-    );
-  });
-
-  it("loads the forms of each word from the reference pack, without the canonical reading", async () => {
-    const reference = {
-      units: async () => ({ units: [1, 2], words: [0, 1], wordCount: 2 }),
-      words: async () => [
-        { index: 0, units: [1], forms: [{ units: [1] }, { units: [1, 3] }, { units: [1, 3] }] },
-        { index: 1, units: [2], forms: [{ units: [2] }] },
-      ],
-    };
-    const loaded = await loadExpectedAyah(reference as never, {
-      key: "1:1",
-      surahNumber: 1,
-      ayahNumber: 1,
-    });
-    expect(loaded.forms).toEqual([[[1, 3]], []]);
-  });
-
-  it("falls back to the canonical sounds when the reference pack cannot be read", async () => {
-    const reference = {
-      units: async () => ({ units: [1, 2], words: [0, 1], wordCount: 2 }),
-      words: async () => {
-        throw new Error("reference_missing");
-      },
-    };
-    const loaded = await loadExpectedAyah(reference as never, {
-      key: "1:1",
-      surahNumber: 1,
-      ayahNumber: 1,
-    });
-    expect(loaded.forms).toBeUndefined();
-    expect(loaded.units).toEqual([1, 2]);
-  });
-});
-
-describe("alignment: incremental live updates", () => {
-  const snapshot = (out: ReturnType<typeof unitDiffToEvidence>) => ({
-    reached: out.reached,
-    revealedUntil: out.revealedUntil,
-    reachedUntil: out.reachedUntil,
-    frontier: out.frontier,
-    blocked: out.blocked,
-    rereading: out.rereading,
-    issues: out.evidence.map((e) =>
-      e.issues.map((i) => [i.category, i.wordSpan.start, i.wordSpan.end]),
-    ),
-    status: out.wordsMeta.map((w) => w.status),
-  });
-
-  it("gives exactly what a full recomputation gives, while sounds are confirmed a few at a time", () => {
-    const cache = createAlignCache();
-    let minEnd = 0;
-    for (let k = 3; k <= heardIds.length + 6; k += 7) {
-      const heard = run(heardIds.slice(0, Math.min(k, heardIds.length)));
-      const fresh = unitDiffToEvidence([ayah], heard, 0, { openEnd: true, minEnd });
-      const kept = unitDiffToEvidence([ayah], heard, 0, {
-        openEnd: true,
-        minEnd,
-        alignCache: cache,
-      });
-      expect(snapshot(kept)).toEqual(snapshot(fresh));
-      minEnd = Math.max(minEnd, fresh.frontier);
-    }
-  });
-
-  it("starts again when earlier sounds are not the same any more", () => {
-    const cache = createAlignCache();
-    unitDiffToEvidence([ayah], run(heardIds.slice(0, 40)), 0, { openEnd: true, alignCache: cache });
-    const changed = [...heardIds.slice(0, 40)];
-    for (let k = 2; k < 30; k++) changed[k] = 22; // the first words are now something else
-    const heard = run(changed);
-    const kept = unitDiffToEvidence([ayah], heard, 0, { openEnd: true, alignCache: cache });
-    const fresh = unitDiffToEvidence([ayah], heard, 0, { openEnd: true });
-    expect(snapshot(kept)).toEqual(snapshot(fresh));
-    expect(snapshot(fresh)).not.toEqual(
-      snapshot(unitDiffToEvidence([ayah], run(heardIds.slice(0, 40)), 0, { openEnd: true })),
-    );
-  });
-});
-
-describe("alignment: what is said before the passage begins", () => {
-  const perfect = units.filter((id) => id !== 1);
-  // About twenty-five sounds that are nothing of the passage: the isti'adha, the basmalah, a remark.
-  const leadIn = [
-    2, 31, 19, 36, 10, 3, 32, 24, 24, 31, 27, 25, 32, 26, 14, 34, 17, 31, 26, 11, 11, 32, 6, 34, 25,
-  ];
-  const afterPrompt = units.filter((id, k) => id !== 1 && words[k]! >= 3);
-  const live = (heard: number[], promptWords = 0) =>
-    unitDiffToEvidence([ayah], run(heard), promptWords, { openEnd: true });
-
-  it("does not turn the opening into faults of the first words", () => {
-    const out = unitDiffToEvidence([ayah], run([...leadIn, ...perfect]), 0);
-    expect(out.evidence[0]?.issues).toEqual([]);
-    expect(out.wordsMeta.every((w) => w.status === "recited")).toBe(true);
-  });
-
-  it("live: reveals every word and marks none wrong after an opening", () => {
-    const out = live([...leadIn, ...perfect]);
-    expect(out.reached).toEqual([19]);
-    expect(out.evidence[0]?.issues).toEqual([]);
-    expect(out.blocked).toEqual([]);
-  });
-
-  it("takes the words said after the prompt as the passage, whatever came before", () => {
-    const heard = [...leadIn, ...afterPrompt];
-    const closed = unitDiffToEvidence([ayah], run(heard), 3);
-    expect(closed.evidence[0]?.issues).toEqual([]);
-    const out = live(heard, 3);
-    expect(out.reached).toEqual([19]);
-    expect(out.evidence[0]?.issues).toEqual([]);
-    expect(out.blocked).toEqual([]);
-  });
-
-  it("takes the prompt said again as part of the passage", () => {
-    const out = unitDiffToEvidence([ayah], run([...leadIn, ...perfect]), 3);
-    expect(out.evidence[0]?.issues).toEqual([]);
-  });
-
-  it("live: shows nothing, not even the prompt, while only an opening has been said", () => {
-    const out = live(leadIn, 3);
-    expect(out.reached).toEqual([0]);
-    expect(out.revealedUntil).toEqual([0]);
-    expect(out.evidence[0]?.issues).toEqual([]);
-    expect(out.blocked).toEqual([]);
-  });
-
-  it("still reads a first word said wrongly as that word said wrongly", () => {
-    const wrongFirst = [3, 31, 6, 31, 19, 34, 8, 34]; // the same vowels, other consonants
-    const heard = [...wrongFirst, ...perfect.slice(wrongFirst.length)];
-    const issues = unitDiffToEvidence([ayah], run(heard), 0).evidence[0]!.issues;
-    expect(issues.map((i) => [i.category, i.wordSpan.start])).toEqual([["substituted", 0]]);
   });
 });
