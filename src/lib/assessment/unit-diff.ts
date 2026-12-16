@@ -26,11 +26,6 @@ export interface ExpectedAyahUnits {
   /** Word index (0-based, real words only) of each unit. */
   words: readonly number[];
   wordCount: number;
-  /**
-   * Legal readings of each word other than the canonical one (waqf, wasl, cross-ayah, other wajh), by word index,
-   * as unit ids without word bars. Optional: older takes and builds without the reference pack have none.
-   */
-  forms?: readonly (readonly (readonly number[])[])[];
 }
 
 export interface UnitRun {
@@ -83,58 +78,6 @@ export const MIN_WRONG_WORD_SOUNDS = 3;
  */
 export const WRONG_WORD_SHARE = 0.5;
 
-/**
- * A heard sound is evidence in proportion to its confidence: a doubtful sound is cheaper to leave unmatched or to
- * pair with a different one than a clear sound is. The weight runs from this floor (confidence 0) to 1.
- */
-export const CONFIDENCE_FLOOR_WEIGHT = 0.6;
-/** Cost of reading one consonant as a near one (ث/س/ص, ذ/ز/ظ, ت/ط, د/ض, ح/ه, ء/ع, خ/غ, ق/ك): still a fault, but the same word. */
-export const CONFUSABLE_COST = 0.75;
-/** Cost of ن heard as ں and the other way round (the same letter with and without the nasal colour). */
-export const NASAL_VARIANT_COST = 0.5;
-/** A word bar was heard before a sound that is in the middle of an expected word: the pairing is doubtful. */
-export const BAR_UNEXPECTED_COST = 0.3;
-/** A word starts here but no word bar was heard: weak evidence, since the model often leaves the bar out. */
-export const BAR_MISSING_COST = 0.1;
-/**
- * Sounds heard before the learner reaches the passage (the isti'adha, the basmalah, the prompt said again, a remark)
- * are a lead-in, not extra sounds of the first word: they cost this much per sound instead of `EXTRA_SOUND_COST`.
- * Low enough that the lead-in is never paired with the passage's own words, high enough that a first word said
- * wrongly is still read as that word said wrongly, and not as a lead-in followed by a word left out.
- */
-export const LEAD_IN_COST = 0.35;
-/** A vowel heard twice in a row is one lengthened vowel (a longer madd), not an extra sound. */
-export const REPEATED_VOWEL_COST = 0.3;
-/** Leaving out a whole word costs this plus a little per sound, so it is cheaper than a word's worth of scattered deletions. */
-export const WORD_SKIP_BASE = 0.5;
-export const WORD_SKIP_PER_SOUND = 0.6;
-/** Live: only look this far past the sounds heard (per heard sound, plus a fixed slack). */
-export const OPEN_WINDOW_FACTOR = 1.4;
-export const OPEN_WINDOW_SLACK = 40;
-
-const CONFUSABLE_GROUPS = [
-  ["ث", "س", "ص"],
-  ["ذ", "ز", "ظ"],
-  ["ت", "ط"],
-  ["د", "ض"],
-  ["ح", "ه"],
-  ["ء", "ع"],
-  ["خ", "غ"],
-  ["ق", "ك"],
-];
-const pairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
-const CONSONANT_COST = new Map<string, number>();
-for (const group of CONFUSABLE_GROUPS)
-  for (const a of group)
-    for (const b of group) if (a !== b) CONSONANT_COST.set(pairKey(a, b), CONFUSABLE_COST);
-CONSONANT_COST.set(pairKey("ن", "ں"), NASAL_VARIANT_COST);
-
-export function confidenceWeight(confidence: number | null | undefined): number {
-  if (confidence === null || confidence === undefined || Number.isNaN(confidence)) return 1;
-  const c = Math.min(1, Math.max(0, confidence));
-  return CONFIDENCE_FLOOR_WEIGHT + (1 - CONFIDENCE_FLOOR_WEIGHT) * c;
-}
-
 const isVowel = (name: string) => VOWELS.has(name);
 const vowelBase = (name: string) => name.charAt(0);
 
@@ -152,152 +95,71 @@ function alignableWords(ayah: Ayah, wordCount: number) {
   return words.length === wordCount ? words : null;
 }
 
-/** The costs of pairing an expected sound with a heard one: 0 for the same sound, more the further apart they are. */
-function pair(e: string, h: string): number {
-  if (e === h) return 0;
-  if (isVowel(e) && isVowel(h)) return vowelBase(e) === vowelBase(h) ? 0.6 : 1;
-  if (!isVowel(e) && !isVowel(h)) return CONSONANT_COST.get(pairKey(e, h)) ?? 1;
-  return 1.8;
-}
-
-export { pair as pairCost };
-
-/** One column of the alignment table: the cells for the first `j` heard sounds, for the expected positions in reach. */
-interface Column {
-  /** How the plain (pre-restart) value of a cell was reached: 0 match/sub, 1 delete, 2 insert, 3 skip a whole word. */
-  bp: Uint8Array;
-  /** Set when going back to this word start (after the heard sounds so far) is cheaper. */
-  jump: Int32Array;
-  /** The values of the column once restarts are allowed. */
-  post: Float64Array;
-}
-
-/**
- * Kept between live updates: the heard sounds only grow, so the columns already computed for them stay valid and
- * only the new sounds cost work. Pass the same object on every update of one take; it resets itself when the
- * expected passage or an earlier heard sound changes.
- */
-export interface AlignCache {
-  expected: string;
-  keys: string[];
-  cols: Column[];
-}
-export const createAlignCache = (): AlignCache => ({ expected: "", keys: [], cols: [] });
-
-interface AlignInput {
-  expected: readonly ExpectedUnit[];
-  expectedNames: readonly string[];
-  /** Per expected sound: it begins a word. */
-  wordStart: readonly boolean[];
-  /** Per expected sound: the index of the first sound of its word. */
-  wordFirst: readonly number[];
-  heardNames: readonly string[];
-  /** Per heard sound: how much its confidence counts (see `confidenceWeight`). */
-  heardWeight: readonly number[];
-  /** Per heard sound: a word bar was heard just before it. */
-  heardBar: readonly boolean[];
-  /** Per heard sound: a vowel that repeats the heard sound before it. */
-  heardRepeat: readonly boolean[];
-}
-
-const INF = Number.POSITIVE_INFINITY;
-
 function align(
-  input: AlignInput,
+  expected: readonly ExpectedUnit[],
+  expectedNames: readonly string[],
+  heardNames: readonly string[],
   openEnd: boolean,
+  wordStart: readonly boolean[],
   /** Live: where the learner had already got to. Of equally good readings, the one that ends there or further wins. */
   minEnd: number,
-  cache?: AlignCache,
 ): { ops: Op[]; end: number } {
-  const {
-    expected,
-    expectedNames,
-    wordStart,
-    wordFirst,
-    heardNames,
-    heardWeight,
-    heardBar,
-    heardRepeat,
-  } = input;
-  const N = expected.length;
   const m = heardNames.length;
-  const EPS = 1e-9;
   // Live: the learner has only reached part of the passage, so only look a little past the sounds heard.
-  const windowOf = (j: number) =>
-    openEnd ? Math.min(N, Math.ceil(j * OPEN_WINDOW_FACTOR) + OPEN_WINDOW_SLACK) : N;
+  const n = openEnd ? Math.min(expected.length, Math.ceil(m * 1.4) + 40) : expected.length;
+  const W = m + 1;
+  const pair = (e: string, h: string) => {
+    if (e === h) return 0;
+    if (isVowel(e) && isVowel(h)) return vowelBase(e) === vowelBase(h) ? 0.6 : 1;
+    if (!isVowel(e) && !isVowel(h)) return 1;
+    return 1.8;
+  };
   const delCost = (i: number) => (expected[i]!.prompt ? 0 : 1);
-  const isWordEnd = (k: number) => k === N - 1 || wordStart[k + 1] === true;
-  const skipCost = (k: number) =>
-    isWordEnd(k) && !expected[k]!.prompt
-      ? WORD_SKIP_BASE + WORD_SKIP_PER_SOUND * (k - wordFirst[k]! + 1)
-      : INF;
-  const subCost = (i: number, j: number) => {
-    const p = pair(expectedNames[i]!, heardNames[j]!);
-    return p === 0 ? 0 : p * heardWeight[j]!;
-  };
-  const barCost = (i: number, j: number) => {
-    if (i === 0 || j === 0) return 0;
-    const bar = heardBar[j]!;
-    const starts = wordStart[i] === true;
-    return bar && !starts ? BAR_UNEXPECTED_COST : !bar && starts ? BAR_MISSING_COST : 0;
-  };
-  const insCost = (j: number) =>
-    (heardRepeat[j]! ? REPEATED_VOWEL_COST : EXTRA_SOUND_COST) * heardWeight[j]!;
-
-  const buildColumn = (j: number, prev: Column | null): Column => {
-    const w = windowOf(j);
-    const bp = new Uint8Array(w + 1);
-    const jump = new Int32Array(w + 1).fill(-1);
-    const pre = new Float64Array(w + 1);
-    if (j === 0 || !prev) {
-      for (let i = 1; i <= w; i++) {
-        const chain = pre[i - 1]! + delCost(i - 1);
-        const s = skipCost(i - 1);
-        pre[i] = s < INF ? Math.min(chain, pre[wordFirst[i - 1]!]! + s) : chain;
-        bp[i] = 1;
-      }
-      return { bp, jump, post: pre };
-    }
-    const prevPost = prev.post;
-    const reach = prevPost.length - 1;
-    const before = (i: number) => (i <= reach ? prevPost[i]! : INF);
-    const ins = insCost(j - 1);
-    // Nothing of the passage is consumed yet: what is heard now is a lead-in.
-    pre[0] = before(0) + Math.min(ins, LEAD_IN_COST * heardWeight[j - 1]!);
-    bp[0] = 2;
-    for (let i = 1; i <= w; i++) {
-      const diag = before(i - 1) + subCost(i - 1, j - 1) + barCost(i - 1, j - 1);
-      const chain = pre[i - 1]! + delCost(i - 1);
-      const s = skipCost(i - 1);
-      const skip = s < INF ? pre[wordFirst[i - 1]!]! + s : INF;
-      const del = Math.min(chain, skip);
-      const insert = before(i) + ins;
+  const EPS = 1e-9;
+  // bp: how the plain (pre-restart) value of a state was reached: 0 match/sub, 1 delete, 2 insert.
+  const bp = new Uint8Array((n + 1) * W);
+  // jumpFrom: set when going back to this word start (after the heard sounds so far) is cheaper.
+  const jumpFrom = new Int32Array((n + 1) * W).fill(-1);
+  let post = new Float64Array(n + 1);
+  const pre = new Float64Array(n + 1);
+  for (let i = 1; i <= n; i++) {
+    pre[i] = pre[i - 1]! + delCost(i - 1);
+    bp[i * W] = 1;
+    post[i] = pre[i]!;
+  }
+  for (let j = 1; j <= m; j++) {
+    pre[0] = post[0]! + EXTRA_SOUND_COST;
+    bp[j] = 2;
+    for (let i = 1; i <= n; i++) {
+      const diag = post[i - 1]! + pair(expectedNames[i - 1]!, heardNames[j - 1]!);
+      const del = pre[i - 1]! + delCost(i - 1);
+      const ins = post[i]! + EXTRA_SOUND_COST;
       let best = diag;
       let how = 0;
       // On a tie prefer deleting the expected sound, so heard sounds are matched at the earliest place
       // rather than being paired with identical sounds far later in the passage at the same cost.
       if (del <= best + EPS) {
         best = del;
-        how = skip < chain - EPS ? 3 : 1;
+        how = 1;
       }
-      if (insert < best - EPS) {
-        best = insert;
+      if (ins < best - EPS) {
+        best = ins;
         how = 2;
       }
       pre[i] = best;
-      bp[i] = how;
+      bp[i * W + j] = how;
     }
     // Restart: from anywhere further on, go back to the start of an earlier word.
-    const next = new Float64Array(w + 1);
-    let suffixMin = INF;
+    const next = new Float64Array(n + 1);
+    let suffixMin = Number.POSITIVE_INFINITY;
     let suffixArg = -1;
-    for (let i = w; i >= 0; i--) {
+    for (let i = n; i >= 0; i--) {
       let value = pre[i]!;
       if (i > 0 && wordStart[i] === true && suffixArg > i) {
         const viaJump = suffixMin + RESTART_PENALTY;
         if (viaJump < value - EPS) {
           value = viaJump;
-          jump[i] = suffixArg;
+          jumpFrom[i * W + j] = suffixArg;
         }
       }
       next[i] = value;
@@ -306,41 +168,18 @@ function align(
         suffixArg = i;
       }
     }
-    return { bp, jump, post: next };
-  };
-
-  // Columns for the heard sounds; those of an earlier update are reused while the sounds before them are the same.
-  const expectedSig = `${N}:${openEnd ? "o" : "c"}:${expectedNames
-    .map((n, i) => `${n}${wordStart[i] ? "'" : ""}${expected[i]!.prompt ? "!" : ""}`)
-    .join(",")}`;
-  const keys = heardNames.map(
-    (n, j) => `${n}|${heardWeight[j]!.toFixed(3)}|${heardBar[j] ? 1 : 0}${heardRepeat[j] ? 1 : 0}`,
-  );
-  let cols: Column[] = [];
-  let reused = 0;
-  if (cache && cache.expected === expectedSig && cache.cols.length > 0) {
-    while (reused < Math.min(cache.keys.length, m) && cache.keys[reused] === keys[reused]) reused++;
-    cols = cache.cols.slice(0, reused + 1);
+    post = next;
   }
-  if (cols.length === 0) cols.push(buildColumn(0, null));
-  for (let j = cols.length; j <= m; j++) cols.push(buildColumn(j, cols[j - 1]!));
-  if (cache) {
-    cache.expected = expectedSig;
-    cache.keys = keys;
-    cache.cols = cols;
-  }
-
-  const last = cols[m]!.post;
-  let end = last.length - 1;
+  let end = n;
   if (openEnd) {
     // Everything heard is explained by an expected prefix; the rest is simply not recited yet (no cost).
     // Of equally good prefixes, one that reaches the learner's earlier progress wins (a re-read fragment that also
     // occurs earlier in the passage must not drag the learner back); otherwise the shortest, so words are never
     // claimed as reached without evidence.
-    let best = INF;
-    for (let k = 0; k < last.length; k++) if (last[k]! < best) best = last[k]!;
+    let best = Number.POSITIVE_INFINITY;
+    for (let k = 0; k <= n; k++) if (post[k]! < best) best = post[k]!;
     const ties: number[] = [];
-    for (let k = 0; k < last.length; k++) if (last[k]! <= best + EPS) ties.push(k);
+    for (let k = 0; k <= n; k++) if (post[k]! <= best + EPS) ties.push(k);
     end = ties.find((k) => k >= minEnd) ?? ties[0]!;
   }
   const ops: Op[] = [];
@@ -348,15 +187,15 @@ function align(
   let j = m;
   let viaPost = true;
   while (i > 0 || j > 0) {
-    const col = cols[j]!;
-    if (viaPost && j > 0 && col.jump[i]! >= 0) {
-      const from = col.jump[i]!;
+    const idx = i * W + j;
+    if (viaPost && j > 0 && jumpFrom[idx]! >= 0) {
+      const from = jumpFrom[idx]!;
       ops.push({ type: "jump", from, to: i });
       i = from;
       viaPost = false;
       continue;
     }
-    const how = j === 0 ? 1 : i === 0 ? 2 : col.bp[i]!;
+    const how = j === 0 ? 1 : i === 0 ? 2 : bp[idx]!;
     if (how === 0) {
       const p = pair(expectedNames[i - 1]!, heardNames[j - 1]!);
       ops.push({ type: p === 0 ? "match" : "sub", e: i - 1, h: j - 1 });
@@ -366,12 +205,6 @@ function align(
     } else if (how === 1) {
       ops.push({ type: "del", e: i - 1 });
       i--;
-      viaPost = false;
-    } else if (how === 3) {
-      // A whole word left out: its sounds, last to first (the list is reversed below).
-      const from = wordFirst[i - 1]!;
-      for (let e = i - 1; e >= from; e--) ops.push({ type: "del", e });
-      i = from;
       viaPost = false;
     } else {
       ops.push({ type: "ins", h: j - 1 });
@@ -419,8 +252,6 @@ interface WordFinding {
   extra: { heard: string; low: boolean }[];
   /** Names of the sounds heard for this word (matched, substituted and extra), in order. */
   heard: string[];
-  /** Like `heard`, without a repeated vowel (a lengthened vowel), for comparing with the word's legal forms. */
-  core: string[];
   prompt: boolean;
   /** Live only: the learner has not reached this word yet. */
   pending: boolean;
@@ -428,9 +259,7 @@ interface WordFinding {
   first: FirstAttempt | null;
 }
 
-type FirstAttempt = Pick<WordFinding, "subs" | "deleted" | "extra" | "heard" | "core"> & {
-  matched: number;
-};
+type FirstAttempt = Pick<WordFinding, "subs" | "deleted" | "extra" | "heard"> & { matched: number };
 
 /** The word `wordIndex` of ayah `ayahIndex`, as the live view needs it. */
 export interface WordRef {
@@ -447,7 +276,7 @@ export function unitDiffToEvidence(
   ayahs: readonly Ayah[],
   run: UnitRun,
   promptWords: number,
-  options: { openEnd?: boolean; minEnd?: number; alignCache?: AlignCache } = {},
+  options: { openEnd?: boolean; minEnd?: number } = {},
 ): {
   evidence: AlignedAyahEvidence[];
   mistakes: WordMistake[];
@@ -475,7 +304,6 @@ export function unitDiffToEvidence(
   // Expected units across the whole passage, in order, without word bars.
   const expected: ExpectedUnit[] = [];
   const wordStart: boolean[] = [];
-  const wordFirst: number[] = [];
   const idsByWord = new Map<string, number[]>();
   const mapped = ayahs.map((ayah, ayahIndex) => {
     const ref = run.reference.find((r) => r.ayahKey === ayah.key);
@@ -485,44 +313,21 @@ export function unitDiffToEvidence(
         if (skip(id)) return;
         const refWord = ref.words[k] ?? 0;
         const last = expected[expected.length - 1];
-        const starts = !last || last.ayahIndex !== ayahIndex || last.refWord !== refWord;
-        const at = expected.length;
-        wordStart.push(starts);
-        wordFirst.push(starts ? at : wordFirst[at - 1]!);
+        wordStart.push(!last || last.ayahIndex !== ayahIndex || last.refWord !== refWord);
         expected.push({ ayahIndex, refWord, id, prompt: ayahIndex === 0 && refWord < promptWords });
         const key = `${ayahIndex}:${refWord}`;
         idsByWord.set(key, [...(idsByWord.get(key) ?? []), id]);
       });
     return { ref, words };
   });
-  // The heard sounds, without blanks; a word bar is kept as a flag on the sound after it.
-  const heard: { id: number; confidence: number | null }[] = [];
-  const heardBar: boolean[] = [];
-  let barSeen = false;
-  for (const t of run.heard) {
-    if (t.id === run.wordBarId) barSeen = true;
-    if (skip(t.id)) continue;
-    heard.push(t);
-    heardBar.push(barSeen);
-    barSeen = false;
-  }
-  const heardNames = heard.map((t) => name(t.id));
-  // A vowel heard twice in a row is one lengthened vowel: it is not an extra sound.
-  const heardRepeat = heardNames.map((n, h) => h > 0 && isVowel(n) && heardNames[h - 1] === n);
+  const heard = run.heard.filter((t) => !skip(t.id));
   const { ops } = align(
-    {
-      expected,
-      expectedNames: expected.map((u) => name(u.id)),
-      wordStart,
-      wordFirst,
-      heardNames,
-      heardWeight: heard.map((t) => confidenceWeight(t.confidence)),
-      heardBar,
-      heardRepeat,
-    },
+    expected,
+    expected.map((u) => name(u.id)),
+    heard.map((t) => name(t.id)),
     openEnd,
+    wordStart,
     options.minEnd ?? 0,
-    options.alignCache,
   );
   const findings = new Map<string, WordFinding>();
   const keyOf = (u: ExpectedUnit) => `${u.ayahIndex}:${u.refWord}`;
@@ -535,7 +340,6 @@ export function unitDiffToEvidence(
       subs: [],
       extra: [],
       heard: [],
-      core: [],
       prompt: u.prompt,
       pending: false,
       first: null,
@@ -548,8 +352,6 @@ export function unitDiffToEvidence(
     return c !== null && c !== undefined && c < LOW_CONFIDENCE;
   };
   let previous: ExpectedUnit | null = null;
-  /** Nothing of the passage has been reached yet: sounds heard now are a lead-in, not part of any word. */
-  let started = false;
   const pendingInsertions: { h: number }[] = [];
   // Each time the learner goes back and re-reads, a word's earlier findings are replaced by the latest.
   let attempt = 0;
@@ -560,10 +362,7 @@ export function unitDiffToEvidence(
   const flushInsertions = (target: ExpectedUnit) => {
     for (const ins of pendingInsertions.splice(0)) {
       const f = findings.get(keyOf(target));
-      if (!heardRepeat[ins.h]) {
-        f?.extra.push({ heard: name(heard[ins.h]!.id), low: low(ins.h) });
-        f?.core.push(name(heard[ins.h]!.id));
-      }
+      f?.extra.push({ heard: name(heard[ins.h]!.id), low: low(ins.h) });
       f?.heard.push(name(heard[ins.h]!.id));
     }
   };
@@ -583,14 +382,12 @@ export function unitDiffToEvidence(
           deleted: f.deleted,
           extra: f.extra,
           heard: f.heard,
-          core: f.core,
         };
       f.matched = 0;
       f.deleted = [];
       f.subs = [];
       f.extra = [];
       f.heard = [];
-      f.core = [];
       attemptOf.set(key, attempt);
       attemptsAt.set(key, (attemptsAt.get(key) ?? 0) + 1);
     }
@@ -610,29 +407,22 @@ export function unitDiffToEvidence(
       continue;
     }
     if (op.type === "ins") {
-      if (!started) continue;
       if (previous) {
         const pf = findings.get(keyOf(previous));
-        if (!heardRepeat[op.h]) {
-          pf?.extra.push({ heard: name(heard[op.h]!.id), low: low(op.h) });
-          pf?.core.push(name(heard[op.h]!.id));
-        }
+        pf?.extra.push({ heard: name(heard[op.h]!.id), low: low(op.h) });
         pf?.heard.push(name(heard[op.h]!.id));
       } else pendingInsertions.push({ h: op.h });
       continue;
     }
-    started = true;
     const unit = expected[op.e]!;
     const f = touch(op.e, op.type !== "del");
     if (pendingInsertions.length) flushInsertions(unit);
     if (op.type === "match") {
       f.matched++;
       f.heard.push(name(heard[op.h]!.id));
-      f.core.push(name(heard[op.h]!.id));
     } else if (op.type === "sub") {
       f.subs.push({ expected: name(unit.id), heard: name(heard[op.h]!.id), low: low(op.h) });
       f.heard.push(name(heard[op.h]!.id));
-      f.core.push(name(heard[op.h]!.id));
     } else f.deleted.push(name(unit.id));
     previous = unit;
   }
@@ -651,18 +441,14 @@ export function unitDiffToEvidence(
   const noise = new Set<string>();
   orderedKeys.forEach((k, idx) => {
     const f = findings.get(k)!;
-    if (idx <= lastSolid) return;
-    // A given (prompt) word that nothing recited followed was not recited: a few sounds of an opening that happen
-    // to match it do not reveal it. Without a prompt, a word that was not touched at all is simply left out.
-    if (!f.prompt && f.matched === 0 && f.subs.length === 0) return;
+    if (idx <= lastSolid || f.prompt || (f.matched === 0 && f.subs.length === 0)) return;
     // Several clearly heard sounds that are not the word's own are a different word said in its place, not noise.
-    if (!f.prompt && saidWrongWord(f)) return;
+    if (saidWrongWord(f)) return;
     noise.add(k);
     f.matched = 0;
     f.subs = [];
     f.extra = [];
     f.heard = [];
-    f.core = [];
     f.first = null;
     f.deleted = new Array<string>(f.total).fill("");
   });
@@ -675,25 +461,6 @@ export function unitDiffToEvidence(
     f.deleted = f.first.deleted;
     f.extra = f.first.extra;
     f.heard = f.first.heard;
-    f.core = f.first.core;
-  }
-  // A word read exactly in one of its other legal forms (a stop, a joined reading, another wajh) is read right:
-  // the canonical sounds are not what the learner was to say there. The audio is then scored against that form.
-  const formOf = new Map<string, readonly number[]>();
-  for (const [key, f] of findings) {
-    if (noise.has(key) || f.prompt || f.core.length === 0) continue;
-    if (f.matched === f.total && !f.subs.length && !f.deleted.length && !f.extra.length) continue;
-    const [a, w] = key.split(":").map(Number) as [number, number];
-    const alternatives = mapped[a]?.ref?.forms?.[w];
-    const form = alternatives?.find(
-      (units) => units.length === f.core.length && units.every((id, k) => name(id) === f.core[k]),
-    );
-    if (!form) continue;
-    formOf.set(key, form);
-    f.matched = f.total;
-    f.subs = [];
-    f.deleted = [];
-    f.extra = [];
   }
   // Live: how far the learner has really got, ignoring noise and earlier attempts that were re-read.
   let reachedEnd = 0;
@@ -710,10 +477,7 @@ export function unitDiffToEvidence(
         return {
           ayahIndex: a,
           refWord: w,
-          ids:
-            formOf.has(key) && (attemptsAt.get(key) ?? 0) === 1
-              ? [...formOf.get(key)!]
-              : part.units.sort((x, y) => x - y).map((u) => expected[u]!.id),
+          ids: part.units.sort((x, y) => x - y).map((u) => expected[u]!.id),
           complete: part.units.length === findings.get(key)!.total,
         };
       }),
@@ -777,11 +541,7 @@ export function unitDiffToEvidence(
         refWord,
         wordIndex: word.wordIndex,
         text: word.text,
-        ids:
-          formOf.has(`${ayahIndex}:${refWord}`) &&
-          (attemptsAt.get(`${ayahIndex}:${refWord}`) ?? 0) === 1
-            ? [...formOf.get(`${ayahIndex}:${refWord}`)!]
-            : (idsByWord.get(`${ayahIndex}:${refWord}`) ?? []),
+        ids: idsByWord.get(`${ayahIndex}:${refWord}`) ?? [],
         heardNames: f?.heard ?? [],
         mismatch: f ? (f.subs.length + f.deleted.length) / Math.max(1, f.total) : 0,
         substituted: f ? f.subs.length / Math.max(1, f.total) : 0,
