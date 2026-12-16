@@ -11,7 +11,6 @@ import type { AlignedAyahEvidence } from "./corrections";
 import {
   holdBack,
   unitDiffToEvidence,
-  type AlignCache,
   type UnitRun,
   type WordMeta,
   type WordRef,
@@ -132,14 +131,8 @@ export function judgeLive(
   /** Where the learner had already got to, so a re-read fragment is not matched to an earlier passage. */
   minEnd = 0,
   preset: Preset = LIVE_PRESET,
-  /** Kept between updates of one take, so each update aligns only the newly confirmed sounds. */
-  alignCache?: AlignCache,
 ): LiveJudgement {
-  const base = unitDiffToEvidence(ayahs, run, promptWords, {
-    openEnd: true,
-    minEnd,
-    ...(alignCache ? { alignCache } : {}),
-  });
+  const base = unitDiffToEvidence(ayahs, run, promptWords, { openEnd: true, minEnd });
   const plain: LiveJudgement = {
     evidence: base.evidence,
     revealedUntil: base.revealedUntil,
