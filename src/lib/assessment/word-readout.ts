@@ -165,6 +165,42 @@ export interface WordScore {
   best: Edit | null;
 }
 
+/** Words the comparison found nothing for, lying between two words that were recited. */
+export interface GapInput {
+  /** Index (into the scored words) of the word right before the gap; the gap ends where the next word starts. */
+  before: number;
+  /** Expected sounds of the missing word(s), in order. */
+  ids: readonly number[];
+}
+
+export interface GapScore {
+  /**
+   * How much better (in nats, fused over both heads) the audio explains the missing sounds than it explains nothing
+   * there. Near 0: as plausible as silence-to-sound; very negative: the audio leaves no room for the word.
+   */
+  delta: number;
+  sounds: number;
+}
+
+/**
+ * A word the model decoded nothing for may still have been said: CTC output is peaky, so a quickly or softly read
+ * word can be all blank in the argmax while its sounds still hold some of the probability. When the missing sounds
+ * explain the audio between the two neighbours at least this well per sound, the word is "not heard well", not
+ * "not said".
+ *
+ * Provisional. Measured offline on three recorded takes, from the per-frame top two sounds only (not the full
+ * heads): words the learner confirmed saying but the model did not decode scored -0.38, -0.58 and -2.24 per sound;
+ * 351 stretches of real silence of the same lengths scored -9.6 to -5.5, and noisy or faint ones -6.4 to -4.8. The
+ * threshold sits in the middle of that gap. It must be measured again with the real heads: the live trace records
+ * the evidence of every gap for that.
+ */
+export const GAP_HEARD_PER_SOUND = -3.5;
+
+/** Arabic text for a word judged "not heard well": it is not counted as a mistake. */
+function unheardMessage(expected: string): string {
+  return `لم تُسمع بوضوح: «${expected}». لا تُحتسب خطأً، وراجع قراءتك لها إن لم تكن متأكدًا منها.`;
+}
+
 /** Score each word (given as its expected sounds, word bars excluded). Null when the audio cannot be aligned. */
 export function scoreWords(
   heads: HeadSet,
@@ -174,6 +210,18 @@ export function scoreWords(
   /** Scores already known for some words (same positions): those words are not scored again. */
   known?: readonly (WordScore | null)[],
 ): WordScore[] | null {
+  return scoreWordsAndGaps(heads, al, words, [], fusion, known)?.scores ?? null;
+}
+
+/** `scoreWords`, and in the same alignment the evidence for words that were possibly said but not decoded. */
+export function scoreWordsAndGaps(
+  heads: HeadSet,
+  al: Alphabet,
+  words: readonly (readonly number[])[],
+  gaps: readonly GapInput[],
+  fusion: Fusion = DEFAULT_FUSION,
+  known?: readonly (WordScore | null)[],
+): { scores: WordScore[]; gaps: (GapScore | null)[] } | null {
   if (
     heads.logProbs.frames !== heads.inter1.frames ||
     heads.logProbs.classes !== heads.inter1.classes
@@ -191,7 +239,29 @@ export function scoreWords(
   if (!aligned) return null;
   const T = final.frames;
   const [lo, hi] = fusion.clip;
-  return words.map((word, w) => {
+  const gapScores = gaps.map((gap): GapScore | null => {
+    const prev = ranges[gap.before];
+    const next = ranges[gap.before + 1];
+    if (!prev || !next || gap.ids.length === 0) return null;
+    const boundary = prev[1];
+    const c0 = Math.max(0, boundary - CONTEXT_TOKENS);
+    const c1 = Math.min(seq.length, boundary + CONTEXT_TOKENS);
+    const f0 = Math.max(0, aligned.start[c0]! - MARGIN_FRAMES);
+    const f1 = Math.min(T, aligned.end[c1 - 1]! + MARGIN_FRAMES);
+    const left = seq.slice(c0, boundary);
+    const right = seq.slice(boundary, c1);
+    const without = [...left, ...right];
+    const withWord = [...left, ...gap.ids, ...right];
+    const delta = (head: Posteriors) =>
+      Math.max(
+        -1e4,
+        ctcLogLik(head, al.blank, withWord, f0, f1) - ctcLogLik(head, al.blank, without, f0, f1),
+      );
+    // Not clipped like a word's score: a long missing stretch must stay clearly worse than a short faint one.
+    const a = fusion.consDel;
+    return { delta: a * delta(final) + (1 - a) * delta(inter), sounds: gap.ids.length };
+  });
+  const scores = words.map((word, w) => {
     const have = known?.[w];
     if (have) return have;
     if (word.length === 0) return { score: lo, best: null };
@@ -216,6 +286,7 @@ export function scoreWords(
     }
     return best;
   });
+  return { scores, gaps: gapScores };
 }
 
 /** What the learner did, in Arabic: the edit that explains the audio best is what was actually said. */
@@ -261,7 +332,13 @@ export function applyWordReadout(
   base: UnitDiffResult,
   run: UnitRun,
   heads: HeadSet | null,
-  options: { tau: number; fusion?: Fusion; cache?: Map<string, WordScore> },
+  options: {
+    tau: number;
+    fusion?: Fusion;
+    cache?: Map<string, WordScore>;
+    /** Per-sound evidence from which a word with nothing decoded still counts as said (see GAP_HEARD_PER_SOUND). */
+    gapFloor?: number;
+  },
 ): {
   evidence: AlignedAyahEvidence[];
   mistakes: WordMistake[];
@@ -271,6 +348,13 @@ export function applyWordReadout(
    * wrong (the first reading decides); the live view lets the learner on instead of holding them back.
    */
   corrected: Set<string>;
+  /**
+   * Words the comparison found nothing for, between two recited words, whose audio still holds them: the model
+   * did not hear them well. Not judged wrong. `${ayahIndex}:${refWord}` keys.
+   */
+  unheard: Set<string>;
+  /** The evidence for every gap that was scored, by the key of its first word (for the take record). */
+  gapEvidence: Map<string, GapScore & { perSound: number }>;
 } | null {
   if (!heads) return null;
   // Everything the learner said is in the audio, including attempts they later re-read, so every
@@ -291,14 +375,48 @@ export function applyWordReadout(
     return `${base}#${times}`;
   });
   const known = signatures.map((sig, k) => (cache && k < stable ? (cache.get(sig) ?? null) : null));
-  const scored = scoreWords(
+  // Words with nothing decoded, between two parts that were said one right after the other.
+  const position = (ayahIndex: number, refWord: number) => ayahIndex * 100_000 + refWord;
+  const gapWords = base.wordsMeta.filter((m) => m.status === "omitted" && m.ids.length > 0);
+  const gapGroups = new Map<number, typeof gapWords>();
+  for (const meta of gapWords) {
+    const at = position(meta.ayahIndex, meta.refWord);
+    for (let k = 0; k + 1 < parts.length; k++) {
+      const before = position(parts[k]!.ayahIndex, parts[k]!.refWord);
+      const after = position(parts[k + 1]!.ayahIndex, parts[k + 1]!.refWord);
+      if (before < at && at < after) {
+        gapGroups.set(k, [...(gapGroups.get(k) ?? []), meta]);
+        break;
+      }
+    }
+  }
+  const gapList = [...gapGroups.entries()].map(([before, metas]) => ({
+    before,
+    metas,
+    ids: metas.flatMap((m) => m.ids),
+  }));
+  const both = scoreWordsAndGaps(
     heads,
     al,
     parts.map((part) => part.ids),
+    gapList.map((g) => ({ before: g.before, ids: g.ids })),
     options.fusion,
     known,
   );
-  if (!scored) return null;
+  if (!both) return null;
+  const scored = both.scores;
+  const unheard = new Set<string>();
+  const gapEvidence = new Map<string, GapScore & { perSound: number }>();
+  const gapFloor = options.gapFloor ?? GAP_HEARD_PER_SOUND;
+  gapList.forEach((g, i) => {
+    const result = both.gaps[i];
+    if (!result) return;
+    const perSound = result.delta / Math.max(1, result.sounds);
+    const first = g.metas[0]!;
+    gapEvidence.set(`${first.ayahIndex}:${first.refWord}`, { ...result, perSound });
+    if (perSound >= gapFloor)
+      for (const meta of g.metas) unheard.add(`${meta.ayahIndex}:${meta.refWord}`);
+  });
   if (cache) scored.forEach((result, k) => k < stable && cache.set(signatures[k]!, result));
   const lastPart = new Map<string, number>();
   partKeys.forEach((key, k) => lastPart.set(key, k));
@@ -306,7 +424,16 @@ export function applyWordReadout(
   const scores = new Map<string, WordScore>();
   const corrected = new Set<string>();
   const flagged = new Map<number, AlignedAyahEvidence["issues"]>();
-  const mistakes: WordMistake[] = base.mistakes.filter((m) => m.kind === "missed");
+  // Words not heard well are shown for review but never counted as mistakes.
+  const unheardAt = new Set<string>();
+  for (const meta of base.wordsMeta)
+    if (unheard.has(`${meta.ayahIndex}:${meta.refWord}`))
+      unheardAt.add(`${meta.ayahIndex}:${meta.wordIndex}`);
+  const mistakes: WordMistake[] = base.mistakes.filter(
+    (m) =>
+      m.kind === "missed" &&
+      !unheardAt.has(`${ayahs.findIndex((a) => a.key === m.ayahKey)}:${m.wordIndex}`),
+  );
   for (const meta of base.wordsMeta) {
     const key = `${meta.ayahIndex}:${meta.refWord}`;
     const k = lastPart.get(key);
@@ -365,9 +492,25 @@ export function applyWordReadout(
   const evidence = base.evidence.map((ayah, ayahIndex) => ({
     ...ayah,
     issues: [
-      ...ayah.issues.filter((issue) => issue.category === "omitted"),
+      ...ayah.issues
+        .filter((issue) => issue.category === "omitted")
+        .map((issue) => {
+          const inside = base.wordsMeta.filter(
+            (m) =>
+              m.ayahIndex === ayahIndex &&
+              m.wordIndex >= issue.wordSpan.start &&
+              m.wordIndex < issue.wordSpan.end,
+          );
+          return inside.length > 0 && inside.every((m) => unheardAt.has(`${ayahIndex}:${m.wordIndex}`))
+            ? {
+                ...issue,
+                reviewNeeded: true,
+                explanation: unheardMessage(issue.detail?.expected ?? ""),
+              }
+            : issue;
+        }),
       ...(flagged.get(ayahIndex) ?? []),
     ].sort((a, b) => a.wordSpan.start - b.wordSpan.start),
   }));
-  return { evidence, mistakes, scores, corrected };
+  return { evidence, mistakes, scores, corrected, unheard, gapEvidence };
 }

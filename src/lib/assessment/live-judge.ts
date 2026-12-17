@@ -103,6 +103,12 @@ export class HeadAccumulator {
   }
 }
 
+/** A word of the take record: the judge's own bookkeeping plus, for a word nothing was decoded for, the evidence. */
+export type LiveWordMeta = WordMeta & {
+  /** How well the audio explains the word that was not decoded: see `scoreWordsAndGaps`. */
+  gap?: { delta: number; sounds: number; perSound: number; unheard: boolean };
+};
+
 export interface LiveJudgement {
   evidence: AlignedAyahEvidence[];
   revealedUntil: number[];
@@ -114,7 +120,7 @@ export interface LiveJudgement {
   /** `readout`: judged by the calibrated readout. `greedy`: the plain comparison (letters only). */
   method: "readout" | "greedy";
   /** For the take record only: every word with what was heard for it, and the keys of the words judged wrong. */
-  wordsMeta: WordMeta[];
+  wordsMeta: LiveWordMeta[];
   faulty: string[];
 }
 
@@ -155,6 +161,8 @@ export function judgeLive(
     const faulty = new Set<string>();
     for (const meta of base.wordsMeta) {
       if (meta.status !== "recited" && meta.status !== "omitted") continue;
+      // A word nothing was decoded for, whose sounds the audio still holds: shown grey for review, never held back.
+      if (out.unheard.has(`${meta.ayahIndex}:${meta.refWord}`)) continue;
       const covered = out.evidence[meta.ayahIndex]?.issues.some(
         (issue) => meta.wordIndex >= issue.wordSpan.start && meta.wordIndex < issue.wordSpan.end,
       );
@@ -169,7 +177,11 @@ export function judgeLive(
       rereading: base.rereading,
       frontier: base.frontier,
       method: "readout",
-      wordsMeta: base.wordsMeta,
+      wordsMeta: base.wordsMeta.map((meta): LiveWordMeta => {
+        const key = `${meta.ayahIndex}:${meta.refWord}`;
+        const gap = out.gapEvidence.get(key);
+        return gap ? { ...meta, gap: { ...gap, unheard: out.unheard.has(key) } } : meta;
+      }),
       faulty: [...faulty],
     };
   } catch (error) {

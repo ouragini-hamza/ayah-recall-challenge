@@ -62,7 +62,11 @@ export function CorrectionPassage({
               {before}
               <IssueSpan
                 issue={issue}
-                uncertain={issue.reviewNeeded || correction?.state === "needs_review"}
+                uncertain={
+                  issue.reviewNeeded ||
+                  // An ayah flagged for review because of particular words greys only those words.
+                  (correction?.state === "needs_review" && !issues.some((other) => other.reviewNeeded))
+                }
               />
             </span>
           );
