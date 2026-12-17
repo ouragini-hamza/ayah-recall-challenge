@@ -15,6 +15,8 @@ const arabicNumber = (n: number) => String(n).replace(/\d/g, (d) => DIGITS[Numbe
 const WRONG = "bg-destructive-soft text-destructive";
 /** The word being read again right now: light brown, not judged again. A word already marked wrong stays red. */
 const REREAD = "bg-[#a47c52]/10 text-[#a47c52]";
+/** A word the model did not hear well: grey, neither right nor wrong, and not counted as a mistake. */
+const UNHEARD = "bg-muted text-muted-foreground";
 
 interface LivePassageProps {
   ayahs: readonly Ayah[];
@@ -116,7 +118,9 @@ export function LivePassage({
                     index >= until
                       ? "text-muted-foreground"
                       : issue
-                        ? WRONG
+                        ? issue.category === "omitted" && issue.reviewNeeded
+                          ? UNHEARD
+                          : WRONG
                         : rereadKeys.has(`${ayahIndex}:${index}`)
                           ? REREAD
                           : "text-success",

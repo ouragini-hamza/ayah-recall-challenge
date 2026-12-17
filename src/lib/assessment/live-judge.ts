@@ -27,6 +27,8 @@ import {
 export const LIVE_PRESET: Preset = "general";
 /** Frames kept past the last settled sound, as context for the last word. */
 const TAIL_FRAMES = 8;
+/** Most words in a row, between two recited words, that are shown as "not heard well" instead of wrong. */
+const MAX_UNHEARD_RUN = 3;
 
 export interface HeadChunk {
   frames: number;
@@ -153,8 +155,25 @@ export function judgeLive(
     });
     if (!out) return plain;
     const faulty = new Set<string>();
+    // A short run of words with nothing heard for them, between two recited words, is most likely words the model
+    // missed (its frames can hold them while the output stays blank). Live they are shown grey for review: neither
+    // red nor held back. The final judgement is not changed.
+    const metas = base.wordsMeta;
+    const doubtful = new Set<string>(); // `${ayahIndex}:${wordIndex}`
+    for (let i = 0; i < metas.length; ) {
+      if (metas[i]!.status !== "omitted") {
+        i++;
+        continue;
+      }
+      let j = i;
+      while (j < metas.length && metas[j]!.status === "omitted") j++;
+      if (j - i <= MAX_UNHEARD_RUN && metas[i - 1]?.status === "recited" && metas[j]?.status === "recited")
+        for (let k = i; k < j; k++) doubtful.add(`${metas[k]!.ayahIndex}:${metas[k]!.wordIndex}`);
+      i = j;
+    }
     for (const meta of base.wordsMeta) {
       if (meta.status !== "recited" && meta.status !== "omitted") continue;
+      if (doubtful.has(`${meta.ayahIndex}:${meta.wordIndex}`)) continue;
       const covered = out.evidence[meta.ayahIndex]?.issues.some(
         (issue) => meta.wordIndex >= issue.wordSpan.start && meta.wordIndex < issue.wordSpan.end,
       );
@@ -163,8 +182,23 @@ export function judgeLive(
       if (covered && !out.corrected.has(key)) faulty.add(key);
     }
     const held = holdBack(base.wordsMeta, faulty, base.reachedUntil);
+    const evidence = out.evidence.map((ayah, ayahIndex) => ({
+      ...ayah,
+      issues: ayah.issues.map((issue) => {
+        if (issue.category !== "omitted") return issue;
+        const inside = metas.filter(
+          (m) =>
+            m.ayahIndex === ayahIndex &&
+            m.wordIndex >= issue.wordSpan.start &&
+            m.wordIndex < issue.wordSpan.end,
+        );
+        return inside.length > 0 && inside.every((m) => doubtful.has(`${m.ayahIndex}:${m.wordIndex}`))
+          ? { ...issue, reviewNeeded: true }
+          : issue;
+      }),
+    }));
     return {
-      evidence: out.evidence,
+      evidence,
       ...held,
       rereading: base.rereading,
       frontier: base.frontier,
