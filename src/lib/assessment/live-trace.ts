@@ -55,7 +55,11 @@ export interface TraceVerdict {
   blocked: { a: number; w: number }[];
   revealedUntil: number[];
   rereading: { a: number; w: number }[];
-  /** The last words reached, with what was heard for each and whether the judge counted it wrong. */
+  /**
+   * The last words reached, with what was heard for each and whether the judge counted it wrong. `expected` are the
+   * sound ids the word should have (names are in `meta.vocab`). `gap` is the evidence for a word nothing was decoded
+   * for, when the judge scored it: per sound, how well the audio explains the word against silence there.
+   */
   words: {
     a: number;
     w: number;
@@ -65,8 +69,13 @@ export interface TraceVerdict {
     unsure: boolean;
     heard: string[];
     wrong: boolean;
+    expected: number[];
+    gap?: { delta: number; sounds: number; perSound: number; unheard: boolean };
   }[];
 }
+
+/** How many of the last words reached each verdict records. */
+const WORDS_PER_VERDICT = 12;
 
 export class LiveTrace {
   private t0 = clock();
@@ -142,7 +151,9 @@ export class LiveTrace {
     blocked: readonly { ayahIndex: number; wordIndex: number }[];
     revealedUntil: readonly number[];
     rereading: readonly { ayahIndex: number; wordIndex: number }[];
-    wordsMeta: readonly WordMeta[];
+    wordsMeta: readonly (WordMeta & {
+      gap?: { delta: number; sounds: number; perSound: number; unheard: boolean };
+    })[];
     faulty: readonly string[];
   }): void {
     const wrong = new Set(input.faulty);
@@ -160,7 +171,7 @@ export class LiveTrace {
       blocked: input.blocked.map(ref),
       revealedUntil: [...input.revealedUntil],
       rereading: input.rereading.map(ref),
-      words: reached.slice(-6).map((m) => ({
+      words: reached.slice(-WORDS_PER_VERDICT).map((m) => ({
         a: m.ayahIndex,
         w: m.wordIndex,
         text: m.text,
@@ -169,6 +180,17 @@ export class LiveTrace {
         unsure: m.unsure,
         heard: m.heardNames,
         wrong: wrong.has(`${m.ayahIndex}:${m.refWord}`),
+        expected: m.ids,
+        ...(m.gap
+          ? {
+              gap: {
+                delta: r3(m.gap.delta),
+                sounds: m.gap.sounds,
+                perSound: r3(m.gap.perSound),
+                unheard: m.gap.unheard,
+              },
+            }
+          : {}),
       })),
     });
   }
@@ -176,7 +198,7 @@ export class LiveTrace {
   toJSON() {
     return {
       kind: "live-take-trace",
-      version: 1,
+      version: 2,
       note: "No audio. Times in ms; wallMs is the device clock since the take started.",
       meta: this.meta,
       events: this.events,
