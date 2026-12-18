@@ -94,7 +94,7 @@ export function readCalibration(
   };
 }
 
-type EditKind = "cons_sub" | "vowel_sub" | "cons_del" | "vowel_del" | "vowel_ins";
+type EditKind = "cons_sub" | "vowel_sub" | "cons_del" | "vowel_del" | "vowel_ins" | "decoded";
 export interface Edit {
   kind: EditKind;
   tokens: number[];
@@ -104,6 +104,8 @@ export interface Edit {
   from: number;
   /** Sound the edit introduces, when it introduces one. */
   to: number | null;
+  /** `decoded` only: the form differs from the expected word in a consonant, not only in vowels. */
+  consonant?: boolean;
 }
 
 /** Every single edit inside a word's window, as the calibration describes. */
@@ -221,6 +223,12 @@ export function scoreWordsAndGaps(
   gaps: readonly GapInput[],
   fusion: Fusion = DEFAULT_FUSION,
   known?: readonly (WordScore | null)[],
+  /**
+   * Per word: the form the model itself decoded for it, when that differs from the expected one. It is judged like
+   * a single edit, by how much better than the expected word it explains the audio, but it may differ in several
+   * places: a word read with two wrong vowels is not caught if each wrong vowel alone is too weak.
+   */
+  decoded?: readonly (readonly number[] | null)[],
 ): { scores: WordScore[]; gaps: (GapScore | null)[] } | null {
   if (
     heads.logProbs.frames !== heads.inter1.frames ||
@@ -277,7 +285,22 @@ export function scoreWordsAndGaps(
     const baseFinal = base(final);
     const baseInter = base(inter);
     let best: WordScore = { score: lo, best: null };
-    for (const edit of editsOf(word, al, fusion)) {
+    const heardForm = decoded?.[w];
+    const consonants = new Set(al.consonants);
+    const consonantsOf = (ids: readonly number[]) => ids.filter((id) => consonants.has(id)).join(",");
+    const candidates: Edit[] = editsOf(word, al, fusion);
+    if (heardForm && heardForm.length > 0 && heardForm.join(",") !== word.join(",")) {
+      const consonant = consonantsOf(heardForm) !== consonantsOf(word);
+      candidates.push({
+        kind: "decoded",
+        tokens: [...heardForm],
+        a: consonant ? fusion.consSub : fusion.other,
+        from: -1,
+        to: null,
+        consonant,
+      });
+    }
+    for (const edit of candidates) {
       const tokens = [...left, ...edit.tokens, ...right];
       const dFinal = ctcLogLik(final, al.blank, tokens, f0, f1) - baseFinal;
       const dInter = ctcLogLik(inter, al.blank, tokens, f0, f1) - baseInter;
@@ -289,9 +312,57 @@ export function scoreWordsAndGaps(
   return { scores, gaps: gapScores };
 }
 
+/** What differs between the expected sounds of a word and the sounds heard for it, in Arabic. */
+function describeDifference(expected: readonly string[], heard: readonly string[]): string {
+  const n = expected.length;
+  const m = heard.length;
+  const cost = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));
+  for (let i = 0; i <= n; i++) cost[i]![0] = i;
+  for (let j = 0; j <= m; j++) cost[0]![j] = j;
+  for (let i = 1; i <= n; i++)
+    for (let j = 1; j <= m; j++)
+      cost[i]![j] = Math.min(
+        cost[i - 1]![j - 1]! + (expected[i - 1] === heard[j - 1] ? 0 : 1),
+        cost[i - 1]![j]! + 1,
+        cost[i]![j - 1]! + 1,
+      );
+  const parts: string[] = [];
+  const missing: string[] = [];
+  const extra: string[] = [];
+  const flush = () => {
+    if (missing.length) parts.push(missingMessage(missing.splice(0)));
+    if (extra.length) parts.push(extraMessage(extra.splice(0)));
+  };
+  let i = n;
+  let j = m;
+  const ops: (() => void)[] = [];
+  while (i > 0 || j > 0) {
+    if (i > 0 && j > 0 && cost[i]![j] === cost[i - 1]![j - 1]! + (expected[i - 1] === heard[j - 1] ? 0 : 1)) {
+      const e = expected[i - 1]!;
+      const h = heard[j - 1]!;
+      if (e !== h) ops.push(() => (flush(), parts.push(swapMessage(e, h))));
+      i--;
+      j--;
+    } else if (i > 0 && cost[i]![j] === cost[i - 1]![j]! + 1) {
+      const e = expected[i - 1]!;
+      ops.push(() => missing.push(e));
+      i--;
+    } else {
+      const h = heard[j - 1]!;
+      ops.push(() => extra.push(h));
+      j--;
+    }
+  }
+  for (const op of ops.reverse()) op();
+  flush();
+  return parts.join(" ");
+}
+
 /** What the learner did, in Arabic: the edit that explains the audio best is what was actually said. */
-function describeEdit(edit: Edit, name: (id: number) => string) {
+function describeEdit(edit: Edit, name: (id: number) => string, expected: readonly number[] = []) {
   switch (edit.kind) {
+    case "decoded":
+      return describeDifference(expected.map(name), edit.tokens.map(name));
     case "cons_sub":
     case "vowel_sub":
       return swapMessage(name(edit.from), name(edit.to!));
@@ -395,6 +466,22 @@ export function applyWordReadout(
     metas,
     ids: metas.flatMap((m) => m.ids),
   }));
+  // The form the model decoded for each word, as sound ids: only for the part of a word that decides its judgement.
+  const idOfName = new Map<string, number>();
+  run.vocab.forEach((n, id) => {
+    if (n !== null && id !== run.blankId && id !== run.wordBarId && !idOfName.has(n)) idOfName.set(n, id);
+  });
+  const lastOf = new Map<string, number>();
+  partKeys.forEach((key, k) => lastOf.set(key, k));
+  const decodedForms = parts.map((_, k) => {
+    const key = partKeys[k]!;
+    const first = parts.findIndex((part, other) => partKeys[other] === key && part.complete);
+    if (k !== (first >= 0 ? first : lastOf.get(key))) return null;
+    const meta = base.wordsMeta.find((m) => `${m.ayahIndex}:${m.refWord}` === key);
+    if (!meta || meta.status !== "recited" || meta.heardNames.length === 0) return null;
+    const ids = meta.heardNames.map((n) => idOfName.get(n));
+    return ids.every((id): id is number => id !== undefined) ? ids : null;
+  });
   const both = scoreWordsAndGaps(
     heads,
     al,
@@ -402,6 +489,7 @@ export function applyWordReadout(
     gapList.map((g) => ({ before: g.before, ids: g.ids })),
     options.fusion,
     known,
+    decodedForms,
   );
   if (!both) return null;
   const scored = both.scores;
@@ -474,9 +562,16 @@ export function applyWordReadout(
     else if (result.best)
       list.push({
         id: `r${meta.ayahIndex}-${meta.refWord}`,
-        category: result.best.kind === "cons_sub" ? "substituted" : "pronunciation",
+        category:
+          result.best.kind === "cons_sub" || (result.best.kind === "decoded" && result.best.consonant)
+            ? "substituted"
+            : "pronunciation",
         wordSpan: { start: meta.wordIndex, end: meta.wordIndex + 1 },
-        explanation: wordFaultMessage(meta.text, heardNames, describeEdit(result.best, name)),
+        explanation: wordFaultMessage(
+          meta.text,
+          heardNames,
+          describeEdit(result.best, name, meta.ids),
+        ),
         detail: faultDetail(meta.text, meta.ids.map(name), heardNames),
         confidence: null,
         reviewNeeded: false,
