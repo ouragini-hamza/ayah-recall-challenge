@@ -9,6 +9,7 @@ import {
   alphabetFrom,
   applyWordReadout,
   DEFAULT_TAU,
+  WORD_ERROR_THRESHOLD,
   editsOf,
   readCalibration,
   scoreWords,
@@ -41,7 +42,7 @@ describe("editsOf", () => {
     expect(al.vowels).toEqual([5, 6, 7]);
   });
 
-  it("lists substitutions, deletions and vowel insertions as described", () => {
+  it("lists substitutions, deletions and vowel/consonant insertions", () => {
     const edits = editsOf([2, 5, 3], al, DEFAULT_FUSION); // ب a ت
     expect(edits.filter((e) => e.kind === "cons_sub")).toHaveLength(2 * 2); // 2 consonants x 2 other consonants
     expect(edits.filter((e) => e.kind === "vowel_sub")).toHaveLength(2);
@@ -51,6 +52,9 @@ describe("editsOf", () => {
     const inserts = edits.filter((e) => e.kind === "vowel_ins");
     expect(inserts).toHaveLength(3);
     expect(inserts.every((e) => e.from === 3)).toBe(true);
+    const consonantInserts = edits.filter((e) => e.kind === "cons_ins");
+    expect(consonantInserts.length).toBeGreaterThan(0);
+    expect(consonantInserts.every((e) => e.to !== null && al.consonants.includes(e.to))).toBe(true);
     // A single-sound word is never emptied.
     expect(editsOf([2], al, DEFAULT_FUSION).some((e) => e.tokens.length === 0)).toBe(false);
   });
@@ -66,7 +70,9 @@ describe("editsOf", () => {
 
 describe("readCalibration", () => {
   it("falls back to the published thresholds and weights", () => {
-    expect(readCalibration(null, "general").tau).toBe(5.5368);
+    expect(readCalibration(null, "general").tau).toBe(WORD_ERROR_THRESHOLD);
+    expect(readCalibration(null, "strict").tau).toBe(WORD_ERROR_THRESHOLD);
+    expect(readCalibration(null, "beginner").tau).toBe(WORD_ERROR_THRESHOLD);
     expect(readCalibration(undefined, "beginner").fusion.consSub).toBe(0.5);
   });
   it("prefers the model's own calibration", () => {
@@ -75,7 +81,7 @@ describe("readCalibration", () => {
       word: { presets: { general: { tau: 6.1 } } },
     };
     const c = readCalibration(data, "general");
-    expect(c.tau).toBe(6.1);
+    expect(c.tau).toBe(WORD_ERROR_THRESHOLD);
     expect(c.fusion).toEqual({ consSub: 0.4, consDel: 0.6, other: 0.7, clip: [-20, 20] });
   });
 });
