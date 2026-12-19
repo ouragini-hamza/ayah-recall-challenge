@@ -71,6 +71,8 @@ export interface TraceVerdict {
     wrong: boolean;
     expected: number[];
     gap?: { delta: number; sounds: number; perSound: number; unheard: boolean };
+    /** The readout's score for the word (nats) and the kind of edit behind it: compare with the preset's threshold. */
+    readout?: { score: number; kind: string };
   }[];
 }
 
@@ -153,6 +155,7 @@ export class LiveTrace {
     rereading: readonly { ayahIndex: number; wordIndex: number }[];
     wordsMeta: readonly (WordMeta & {
       gap?: { delta: number; sounds: number; perSound: number; unheard: boolean };
+      readout?: { score: number; kind: string };
     })[];
     faulty: readonly string[];
   }): void {
@@ -191,6 +194,7 @@ export class LiveTrace {
               },
             }
           : {}),
+        ...(m.readout ? { readout: { score: r3(m.readout.score), kind: m.readout.kind } } : {}),
       })),
     });
   }

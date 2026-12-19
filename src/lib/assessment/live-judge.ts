@@ -107,6 +107,11 @@ export class HeadAccumulator {
 export type LiveWordMeta = WordMeta & {
   /** How well the audio explains the word that was not decoded: see `scoreWordsAndGaps`. */
   gap?: { delta: number; sounds: number; perSound: number; unheard: boolean };
+  /**
+   * The readout's own score for a recited word: the best edit's log-likelihood ratio in nats (what the preset's
+   * threshold is compared with), and which kind of edit it was. For choosing thresholds from recorded takes.
+   */
+  readout?: { score: number; kind: string };
 };
 
 export interface LiveJudgement {
@@ -180,7 +185,12 @@ export function judgeLive(
       wordsMeta: base.wordsMeta.map((meta): LiveWordMeta => {
         const key = `${meta.ayahIndex}:${meta.refWord}`;
         const gap = out.gapEvidence.get(key);
-        return gap ? { ...meta, gap: { ...gap, unheard: out.unheard.has(key) } } : meta;
+        const scored = out.scores.get(key);
+        return {
+          ...meta,
+          ...(gap ? { gap: { ...gap, unheard: out.unheard.has(key) } } : {}),
+          ...(scored?.best ? { readout: { score: scored.score, kind: scored.best.kind } } : {}),
+        };
       }),
       faulty: [...faulty],
     };
