@@ -11,6 +11,7 @@ import {
   DEFAULT_TAU,
   WORD_ERROR_THRESHOLD,
   EDIT_THRESHOLDS,
+  classifyEditScore,
   thresholdForEdit,
   editsOf,
   readCalibration,
@@ -76,6 +77,14 @@ describe("per-edit thresholds", () => {
     expect(thresholdForEdit("cons_ins", "error")).toBe(3.8);
     expect(thresholdForEdit("cons_sub", "error")).toBe(4.5);
     expect(EDIT_THRESHOLDS.vowel_del.review).toBeLessThan(EDIT_THRESHOLDS.vowel_del.error);
+  });
+
+  it("shows weak evidence grey, strong evidence red, and below-review evidence green", () => {
+    expect(classifyEditScore("vowel_del", 1.852)).toBe("error");
+    expect(classifyEditScore("vowel_del", 1.2)).toBe("review");
+    expect(classifyEditScore("vowel_del", 0.2)).toBe("match");
+    expect(classifyEditScore("cons_ins", 4.281)).toBe("error");
+    expect(classifyEditScore("cons_ins", 4.281, true)).toBe("review");
   });
 
   it("classifies the two recorded examples using their own edit scales", () => {
