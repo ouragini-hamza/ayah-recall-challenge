@@ -35,7 +35,7 @@ export interface Fusion {
 }
 
 export const DEFAULT_FUSION: Fusion = { consSub: 0.5, consDel: 0.5, other: 0.8, clip: [-30, 30] };
-/** Quran Lab's published thresholds for the word readout; the model's own calibration overrides them. */
+/** One app-wide threshold; model calibration supplies acoustic fusion weights, not sensitivity presets. */
 export const WORD_ERROR_THRESHOLD = 4.5;
 export const DEFAULT_TAU = { strict: WORD_ERROR_THRESHOLD, general: WORD_ERROR_THRESHOLD, beginner: WORD_ERROR_THRESHOLD } as const;
 export type Preset = keyof typeof DEFAULT_TAU;
@@ -72,17 +72,14 @@ export function alphabetFrom(
   return { blank, bar, consonants, vowels };
 }
 
-/** Fusion weights and the word thresholds from the model's own calibration, when present. */
+/** Use one threshold for every recitation; keep model-calibrated fusion weights. */
 export function readCalibration(
   data: Readonly<Record<string, unknown>> | null | undefined,
-  preset: Preset,
+  _preset: Preset,
 ): { tau: number; fusion: Fusion } {
   const fusionData = (data?.["fusion"] ?? null) as {
     a?: { cons_sub?: number; cons_del?: number; default?: number };
     clip?: [number, number];
-  } | null;
-  const word = (data?.["word"] ?? null) as {
-    presets?: Record<string, { tau?: number }>;
   } | null;
   return {
     tau: WORD_ERROR_THRESHOLD,
