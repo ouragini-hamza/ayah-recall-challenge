@@ -10,6 +10,8 @@ import {
   applyWordReadout,
   DEFAULT_TAU,
   WORD_ERROR_THRESHOLD,
+  EDIT_THRESHOLDS,
+  thresholdForEdit,
   editsOf,
   readCalibration,
   scoreWords,
@@ -65,6 +67,22 @@ describe("editsOf", () => {
     expect(edits.find((e) => e.kind === "cons_del")?.a).toBe(0.5);
     expect(edits.find((e) => e.kind === "vowel_sub")?.a).toBe(0.8);
     expect(edits.find((e) => e.kind === "vowel_ins")?.a).toBe(0.8);
+  });
+});
+
+describe("per-edit thresholds", () => {
+  it("uses a lower threshold for vowel deletions than for consonant edits", () => {
+    expect(thresholdForEdit("vowel_del", "error")).toBe(1.5);
+    expect(thresholdForEdit("cons_ins", "error")).toBe(3.8);
+    expect(thresholdForEdit("cons_sub", "error")).toBe(4.5);
+    expect(EDIT_THRESHOLDS.vowel_del.review).toBeLessThan(EDIT_THRESHOLDS.vowel_del.error);
+  });
+
+  it("classifies the two recorded examples using their own edit scales", () => {
+    // live-take-1797664367929: missing short vowel in أُكُلَهَا; ثَمَرٌ had a
+    // stronger consonant-insertion candidate which dipped after its first peak.
+    expect(1.852).toBeGreaterThan(thresholdForEdit("vowel_del", "error"));
+    expect(4.281).toBeGreaterThan(thresholdForEdit("cons_ins", "error"));
   });
 });
 
