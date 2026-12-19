@@ -62,14 +62,7 @@ interface LiveView {
   confirmed: number;
 }
 
-const PRESET_STORAGE_KEY = "hifz:live-preset";
 const BASMALAH = ["بسم", "الله", "الرحمن", "الرحيم"];
-
-const PRESET_OPTIONS: { value: Preset; label: string; hint: string }[] = [
-  { value: "beginner", label: "مبتدئ", hint: "أكثر تساهلًا مع المدود والحركات" },
-  { value: "general", label: "عادي", hint: "توازن بين الحروف والحركات (موصى به)" },
-  { value: "strict", label: "متقن", hint: "تدقيق أعلى في النطق والمدود" },
-];
 
 const ERROR_AR: Record<QuranLabError, string> = {
   missing_key: "مفتاح Quran Lab غير مضبوط في الإعدادات.",
@@ -87,15 +80,6 @@ const ERROR_AR: Record<QuranLabError, string> = {
 const serverSnapshot = () => ({ status: "idle" as const });
 const serverState = serverSnapshot();
 
-function readStoredPreset(): Preset {
-  try {
-    const raw = window.localStorage.getItem(PRESET_STORAGE_KEY);
-    if (raw === "beginner" || raw === "general" || raw === "strict") return raw;
-  } catch {
-    /* storage unavailable */
-  }
-  return LIVE_PRESET;
-}
 
 function realWordIndexesOf(ayah: Ayah): number[] {
   const real = sourceWords(ayah.text)
@@ -121,7 +105,6 @@ const describe = (error: unknown) => {
 export function LiveRound({ ayahs, promptWords, onStart, onStartFailed, onDone }: LiveRoundProps) {
   const labState = useSyncExternalStore(quranLab.subscribe, quranLab.snapshot, () => serverState);
   const [phase, setPhase] = useState<"idle" | "starting" | "listening" | "finishing">("idle");
-  const [preset, setPreset] = useState<Preset>(LIVE_PRESET);
   const [error, setError] = useState<{ reason: QuranLabError; detail: string } | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [view, setView] = useState<LiveView | null>(null);
@@ -130,18 +113,7 @@ export function LiveRound({ ayahs, promptWords, onStart, onStartFailed, onDone }
   const [speechActive, setSpeechActive] = useState(false);
   const [elapsedMs, setElapsedMs] = useState(0);
 
-  useEffect(() => {
-    setPreset(readStoredPreset());
-  }, []);
-
-  const selectPreset = (next: Preset) => {
-    setPreset(next);
-    try {
-      window.localStorage.setItem(PRESET_STORAGE_KEY, next);
-    } catch {
-      /* storage unavailable */
-    }
-  };
+  const preset: Preset = LIVE_PRESET;
 
   const wordMap = useMemo(() => ayahs.map((a) => realWordIndexesOf(a)), [ayahs]);
   const totalRecitableWords = useMemo(
@@ -577,26 +549,7 @@ export function LiveRound({ ayahs, promptWords, onStart, onStartFailed, onDone }
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/80 bg-muted/50 px-3.5 py-2.5 text-xs">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-medium text-foreground">حساسية التقييم:</span>
-            <div className="inline-flex rounded-lg border border-border bg-card p-0.5" role="group" aria-label="حساسية التقييم">
-              {PRESET_OPTIONS.map((opt) => (
-                <button
-                  key={opt.value}
-                  type="button"
-                  onClick={() => selectPreset(opt.value)}
-                  className={cn(
-                    "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
-                    preset === opt.value
-                      ? "bg-primary text-primary-foreground"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-            <span className="text-muted-foreground">
-              {PRESET_OPTIONS.find((o) => o.value === preset)?.hint}
-            </span>
+            <span className="text-muted-foreground">عتبة واحدة ثابتة: تدقيق الحروف والحركات والمدود، والشك بالرمادي.</span>
           </div>
           {labState.status === "ready" && (
             <span className="text-muted-foreground" dir="ltr">
@@ -616,7 +569,7 @@ export function LiveRound({ ayahs, promptWords, onStart, onStartFailed, onDone }
                 </span>
                 <span>
                   {view.method === "readout"
-                    ? `مقياس Quran Lab (${PRESET_OPTIONS.find((o) => o.value === state.current.preset)?.label ?? "عادي"})`
+                    ? "مقياس Quran Lab — عتبة واحدة"
                     : "مقارنة الحروف (احتياطية)"}
                 </span>
               </div>
