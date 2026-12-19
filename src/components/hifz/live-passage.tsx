@@ -118,7 +118,7 @@ export function LivePassage({
                     index >= until
                       ? "text-muted-foreground"
                       : issue
-                        ? issue.category === "omitted" && issue.reviewNeeded
+                        ? issue.reviewNeeded
                           ? UNHEARD
                           : WRONG
                         : rereadKeys.has(`${ayahIndex}:${index}`)
