@@ -514,6 +514,7 @@ export function applyWordReadout(
   const scores = new Map<string, WordScore>();
   const corrected = new Set<string>();
   const flagged = new Map<number, AlignedAyahEvidence["issues"]>();
+  const uncertain = new Map<number, AlignedAyahEvidence["issues"]>();
   // Words not heard well are shown for review but never counted as mistakes.
   const unheardAt = new Set<string>();
   for (const meta of base.wordsMeta)
@@ -534,8 +535,24 @@ export function applyWordReadout(
       (part, other) => partKeys[other] === key && part.complete,
     );
     const result = scored[firstComplete >= 0 ? firstComplete : k]!;
-    const flaggedBy = meta.status === "recited" && result.best && result.score >= options.tau;
+    const aboveThreshold = meta.status === "recited" && !!result.best && result.score >= options.tau;
+    const flaggedBy = aboveThreshold && !meta.unsure;
+    const uncertainBy = aboveThreshold && meta.unsure;
     const heardNames = result.best ? heardForm(meta, result.best, name) : [];
+    if (uncertainBy && result.best) {
+      const list = uncertain.get(meta.ayahIndex) ?? [];
+      list.push({
+        id: `q${meta.ayahIndex}-${meta.refWord}`,
+        category: result.best.kind === "cons_sub" || result.best.kind === "cons_ins" || (result.best.kind === "decoded" && result.best.consonant)
+          ? "substituted" : "pronunciation",
+        wordSpan: { start: meta.wordIndex, end: meta.wordIndex + 1 },
+        explanation: wordFaultMessage(meta.text, heardNames, describeEdit(result.best, name, meta.ids)),
+        detail: faultDetail(meta.text, meta.ids.map(name), heardNames),
+        confidence: null,
+        reviewNeeded: true,
+      });
+      uncertain.set(meta.ayahIndex, list);
+    }
     // The readout looks for one wrong sound. A word said wrongly in full (its sounds heard as other sounds) is
     // still a wrong word. A word with sounds merely not decoded is not: the readout judges it by the audio.
     const greedy =
@@ -607,6 +624,7 @@ export function applyWordReadout(
             : issue;
         }),
       ...(flagged.get(ayahIndex) ?? []),
+      ...(uncertain.get(ayahIndex) ?? []),
     ].sort((a, b) => a.wordSpan.start - b.wordSpan.start),
   }));
   return { evidence, mistakes, scores, corrected, unheard, gapEvidence };
