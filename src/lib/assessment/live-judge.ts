@@ -169,7 +169,10 @@ export function judgeLive(
       // A word nothing was decoded for, whose sounds the audio still holds: shown grey for review, never held back.
       if (out.unheard.has(`${meta.ayahIndex}:${meta.refWord}`)) continue;
       const covered = out.evidence[meta.ayahIndex]?.issues.some(
-        (issue) => meta.wordIndex >= issue.wordSpan.start && meta.wordIndex < issue.wordSpan.end,
+        (issue) =>
+          !issue.reviewNeeded &&
+          meta.wordIndex >= issue.wordSpan.start &&
+          meta.wordIndex < issue.wordSpan.end,
       );
       const key = `${meta.ayahIndex}:${meta.refWord}`;
       // A word read wrongly and then read again right stays wrong (it is shown red) but no longer holds the learner up.
