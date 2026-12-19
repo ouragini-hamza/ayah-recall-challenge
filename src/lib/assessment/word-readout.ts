@@ -53,6 +53,17 @@ export type EditThresholdKind = keyof typeof EDIT_THRESHOLDS;
 export function thresholdForEdit(kind: EditThresholdKind, level: "review" | "error"): number {
   return EDIT_THRESHOLDS[kind][level];
 }
+
+/** Turn one model score into a stable UI decision using that edit's own scale. */
+export function classifyEditScore(
+  kind: EditThresholdKind,
+  score: number,
+  unsure = false,
+): "error" | "review" | "match" {
+  if (score >= thresholdForEdit(kind, "error") && !unsure) return "error";
+  if (unsure || score >= thresholdForEdit(kind, "review")) return "review";
+  return "match";
+}
 /** Compatibility for old call sites; decisions use the edit-specific thresholds above. */
 export const WORD_ERROR_THRESHOLD = 4.5;
 export const DEFAULT_TAU = { strict: WORD_ERROR_THRESHOLD, general: WORD_ERROR_THRESHOLD, beginner: WORD_ERROR_THRESHOLD } as const;
@@ -572,14 +583,11 @@ export function applyWordReadout(
       (part, other) => partKeys[other] === key && part.complete,
     );
     const result = scored[firstComplete >= 0 ? firstComplete : k]!;
-    const editKind = result.best?.kind ?? null;
-    const errorThreshold = editKind ? thresholdForEdit(editKind, "error") : Infinity;
-    const reviewThreshold = editKind ? thresholdForEdit(editKind, "review") : Infinity;
-    const aboveThreshold = meta.status === "recited" && !!result.best && result.score >= errorThreshold;
-    const needsReview = meta.status === "recited" && !!result.best &&
-      (meta.unsure || result.score >= reviewThreshold);
-    const flaggedBy = aboveThreshold && !meta.unsure;
-    const uncertainBy = needsReview && !flaggedBy;
+    const decision = result.best
+      ? classifyEditScore(result.best.kind, result.score, meta.unsure)
+      : "match";
+    const flaggedBy = meta.status === "recited" && !!result.best && decision === "error";
+    const uncertainBy = meta.status === "recited" && !!result.best && decision === "review";
     const heardNames = result.best ? heardForm(meta, result.best, name) : [];
     if (uncertainBy && result.best) {
       const list = uncertain.get(meta.ayahIndex) ?? [];
