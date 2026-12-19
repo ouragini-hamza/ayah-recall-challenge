@@ -133,6 +133,8 @@ export interface Edit {
   to: number | null;
   /** `decoded` only: the form differs from the expected word in a consonant, not only in vowels. */
   consonant?: boolean;
+  /** Insertions only: the sound is inserted right after the sound at this position of the word. */
+  at?: number;
 }
 
 /** Every single edit inside a word's window, as the calibration describes. */
@@ -171,6 +173,7 @@ export function editsOf(word: readonly number[], al: Alphabet, fusion: Fusion): 
           a: fusion.other,
           from: token,
           to: v,
+          at: p,
         });
     // An extra consonant is also a phonetic error; test it after every expected consonant.
     if (!vowel)
@@ -181,6 +184,7 @@ export function editsOf(word: readonly number[], al: Alphabet, fusion: Fusion): 
           a: fusion.consSub,
           from: token,
           to: consonant,
+          at: p,
         });
   }
   return out;
@@ -313,8 +317,12 @@ export function scoreWordsAndGaps(
     const [i0, i1] = ranges[w]!;
     const c0 = Math.max(0, i0 - CONTEXT_TOKENS);
     const c1 = Math.min(seq.length, i1 + CONTEXT_TOKENS);
+    // The last word of the path has no word after it yet (live: the next word has not been confirmed). What follows
+    // it in the audio is that word's first sound arriving, so it must not be part of this word's window: it would
+    // look like an extra sound at the end of the word.
+    const lastOfPath = i1 === seq.length;
     const f0 = Math.max(0, aligned.start[c0]! - MARGIN_FRAMES);
-    const f1 = Math.min(T, aligned.end[c1 - 1]! + MARGIN_FRAMES);
+    const f1 = Math.min(T, aligned.end[c1 - 1]! + (lastOfPath ? 0 : MARGIN_FRAMES));
     const left = seq.slice(c0, i0);
     const right = seq.slice(i1, c1);
     const base = (head: Posteriors) =>
@@ -338,6 +346,18 @@ export function scoreWordsAndGaps(
       });
     }
     for (const edit of candidates) {
+      // An extra sound at the very end of a word is, at the word boundary, most likely the next word's first sound
+      // reaching into this word's window (a rolled ر, a nasal, an early onset), not something the learner added:
+      // not considered when no word follows yet, or when it is that word's own first sound.
+      if (
+        (edit.kind === "cons_ins" || edit.kind === "vowel_ins") &&
+        edit.at === word.length - 1 &&
+        (right.length === 0 || edit.to === right[0])
+      )
+        continue;
+      // The same consonant twice in a row is, in the posteriors, the second spike of a rolled or long sound (or of an
+      // early onset next to this word), not a letter the learner added.
+      if (edit.kind === "cons_ins" && (edit.to === edit.from || edit.to === word[edit.at! + 1])) continue;
       const tokens = [...left, ...edit.tokens, ...right];
       const dFinal = ctcLogLik(final, al.blank, tokens, f0, f1) - baseFinal;
       const dInter = ctcLogLik(inter, al.blank, tokens, f0, f1) - baseInter;
@@ -537,7 +557,9 @@ export function applyWordReadout(
     const previous = cache?.get(sig);
     if (previous?.best &&
         previous.score >= thresholdForEdit(previous.best.kind, "error")) return previous;
-    if (current.best && current.score >= thresholdForEdit(current.best.kind, "error")) {
+    // Only a word that is settled (enough words said after it) is kept red: a score that is still moving, such as one
+    // a moment after the word ended, must be able to come back down.
+    if (k < stable && current.best && current.score >= thresholdForEdit(current.best.kind, "error")) {
       const meta = base.wordsMeta.find((m) => `${m.ayahIndex}:${m.refWord}` === partKeys[k]);
       if (meta && !meta.unsure) cache?.set(sig, current);
     }
