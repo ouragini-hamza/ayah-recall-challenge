@@ -143,6 +143,16 @@ export function editsOf(word: readonly number[], al: Alphabet, fusion: Fusion): 
           from: token,
           to: v,
         });
+    // An extra consonant is also a phonetic error; test it after every expected consonant.
+    if (!vowel)
+      for (const consonant of al.consonants)
+        out.push({
+          kind: "cons_ins",
+          tokens: [...word.slice(0, p + 1), consonant, ...word.slice(p + 1)],
+          a: fusion.consSub,
+          from: token,
+          to: consonant,
+        });
   }
   return out;
 }
