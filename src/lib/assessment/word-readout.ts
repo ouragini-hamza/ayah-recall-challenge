@@ -35,7 +35,25 @@ export interface Fusion {
 }
 
 export const DEFAULT_FUSION: Fusion = { consSub: 0.5, consDel: 0.5, other: 0.8, clip: [-30, 30] };
-/** One app-wide threshold; model calibration supplies acoustic fusion weights, not sensitivity presets. */
+/**
+ * Separate likelihood-ratio thresholds for each phonetic edit.
+ * Vowel deletions have a lower score scale than consonant edits.
+ * Initial values are conservative and should be refined against real takes.
+ */
+export const EDIT_THRESHOLDS = {
+  vowel_del: { review: 0.8, error: 1.5 },
+  vowel_sub: { review: 1.0, error: 2.5 },
+  vowel_ins: { review: 1.0, error: 2.5 },
+  cons_del: { review: 2.0, error: 4.5 },
+  cons_sub: { review: 2.0, error: 4.5 },
+  cons_ins: { review: 1.8, error: 3.8 },
+  decoded: { review: 2.0, error: 4.5 },
+} as const;
+export type EditThresholdKind = keyof typeof EDIT_THRESHOLDS;
+export function thresholdForEdit(kind: EditThresholdKind, level: "review" | "error"): number {
+  return EDIT_THRESHOLDS[kind][level];
+}
+/** Compatibility for old call sites; decisions use the edit-specific thresholds above. */
 export const WORD_ERROR_THRESHOLD = 4.5;
 export const DEFAULT_TAU = { strict: WORD_ERROR_THRESHOLD, general: WORD_ERROR_THRESHOLD, beginner: WORD_ERROR_THRESHOLD } as const;
 export type Preset = keyof typeof DEFAULT_TAU;
@@ -501,7 +519,19 @@ export function applyWordReadout(
     decodedForms,
   );
   if (!both) return null;
-  const scored = both.scores;
+  // Keep a confirmed red judgement for the same complete attempt. Later chunks can
+  // slightly lower its score; that must not silently turn an already-proven error green.
+  const scored = both.scores.map((current, k) => {
+    const sig = signatures[k]!;
+    const previous = cache?.get(sig);
+    if (previous?.best &&
+        previous.score >= thresholdForEdit(previous.best.kind, "error")) return previous;
+    if (current.best && current.score >= thresholdForEdit(current.best.kind, "error")) {
+      const meta = base.wordsMeta.find((m) => `${m.ayahIndex}:${m.refWord}` === partKeys[k]);
+      if (meta && !meta.unsure) cache?.set(sig, current);
+    }
+    return current;
+  });
   const unheard = new Set<string>();
   const gapEvidence = new Map<string, GapScore & { perSound: number }>();
   const gapFloor = options.gapFloor ?? GAP_HEARD_PER_SOUND;
@@ -542,9 +572,14 @@ export function applyWordReadout(
       (part, other) => partKeys[other] === key && part.complete,
     );
     const result = scored[firstComplete >= 0 ? firstComplete : k]!;
-    const aboveThreshold = meta.status === "recited" && !!result.best && result.score >= options.tau;
+    const editKind = result.best?.kind ?? null;
+    const errorThreshold = editKind ? thresholdForEdit(editKind, "error") : Infinity;
+    const reviewThreshold = editKind ? thresholdForEdit(editKind, "review") : Infinity;
+    const aboveThreshold = meta.status === "recited" && !!result.best && result.score >= errorThreshold;
+    const needsReview = meta.status === "recited" && !!result.best &&
+      (meta.unsure || result.score >= reviewThreshold);
     const flaggedBy = aboveThreshold && !meta.unsure;
-    const uncertainBy = aboveThreshold && meta.unsure;
+    const uncertainBy = needsReview && !flaggedBy;
     const heardNames = result.best ? heardForm(meta, result.best, name) : [];
     if (uncertainBy && result.best) {
       const list = uncertain.get(meta.ayahIndex) ?? [];
@@ -580,7 +615,7 @@ export function applyWordReadout(
       firstComplete >= 0 &&
       k > firstComplete &&
       parts[k]!.complete &&
-      !(again.best && again.score >= options.tau)
+      !(again.best && again.score >= thresholdForEdit(again.best.kind, "error"))
     )
       corrected.add(key);
     const list = flagged.get(meta.ayahIndex) ?? [];
