@@ -36,7 +36,8 @@ export interface Fusion {
 
 export const DEFAULT_FUSION: Fusion = { consSub: 0.5, consDel: 0.5, other: 0.8, clip: [-30, 30] };
 /** Quran Lab's published thresholds for the word readout; the model's own calibration overrides them. */
-export const DEFAULT_TAU = { strict: 7.0224, general: 5.5368, beginner: 3.9759 } as const;
+export const WORD_ERROR_THRESHOLD = 4.5;
+export const DEFAULT_TAU = { strict: WORD_ERROR_THRESHOLD, general: WORD_ERROR_THRESHOLD, beginner: WORD_ERROR_THRESHOLD } as const;
 export type Preset = keyof typeof DEFAULT_TAU;
 
 const VOWEL_NAMES = new Set(["a", "i", "u", "aa", "ii", "uu"]);
@@ -84,7 +85,7 @@ export function readCalibration(
     presets?: Record<string, { tau?: number }>;
   } | null;
   return {
-    tau: word?.presets?.[preset]?.tau ?? DEFAULT_TAU[preset],
+    tau: WORD_ERROR_THRESHOLD,
     fusion: {
       consSub: fusionData?.a?.cons_sub ?? DEFAULT_FUSION.consSub,
       consDel: fusionData?.a?.cons_del ?? DEFAULT_FUSION.consDel,
@@ -94,7 +95,7 @@ export function readCalibration(
   };
 }
 
-type EditKind = "cons_sub" | "vowel_sub" | "cons_del" | "vowel_del" | "vowel_ins" | "decoded";
+type EditKind = "cons_sub" | "vowel_sub" | "cons_del" | "vowel_del" | "vowel_ins" | "cons_ins" | "decoded";
 export interface Edit {
   kind: EditKind;
   tokens: number[];
@@ -370,6 +371,7 @@ function describeEdit(edit: Edit, name: (id: number) => string, expected: readon
     case "vowel_del":
       return missingMessage([name(edit.from)]);
     case "vowel_ins":
+    case "cons_ins":
       return extraMessage([name(edit.to!)], name(edit.from));
   }
 }
