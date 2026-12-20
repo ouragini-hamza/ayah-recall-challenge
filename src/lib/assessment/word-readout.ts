@@ -394,6 +394,22 @@ function heardForm(
 export const STABLE_AFTER = 3;
 
 /**
+ * From this score (nats) up to the threshold, a word for which the readout finds a better-fitting edit is shown "to
+ * review": grey, not red, and not counted as a mistake. Provisional: on the recorded takes every word read as intended
+ * scored below 1.4, apart from one that really deviates (a dropped vowel, 2.3).
+ */
+export const REVIEW_FLOOR = 2.0;
+
+/**
+ * Live: a word is shown red only once at least this many words have been said after it, so the first sound of the next
+ * word arriving early is not mistaken for something added to this one. Until then it is shown "to review". The final
+ * judgement of the whole take is not delayed.
+ */
+export const SETTLE_PARTS = 1;
+/** Live: evidence this many times the threshold is red at once, without waiting for the next word. */
+export const STRONG_FACTOR = 1.5;
+
+/**
  * Replace the greedy faults of a comparison with Quran Lab's calibrated word readout.
  * Omitted words keep coming from the comparison (the readout cannot see a missing word).
  * Returns null when the heads are unusable, so callers can fall back to the comparison.
@@ -407,6 +423,10 @@ export function applyWordReadout(
     tau: number;
     fusion?: Fusion;
     cache?: Map<string, WordScore>;
+    /** Live judging: a red judgement waits for the next word (see SETTLE_PARTS). */
+    live?: boolean;
+    /** Score from which a word below the threshold is shown to review (see REVIEW_FLOOR). */
+    reviewFloor?: number;
     /** Per-sound evidence from which a word with nothing decoded still counts as said (see GAP_HEARD_PER_SOUND). */
     gapFloor?: number;
   },
@@ -512,6 +532,7 @@ export function applyWordReadout(
   const scores = new Map<string, WordScore>();
   const corrected = new Set<string>();
   const flagged = new Map<number, AlignedAyahEvidence["issues"]>();
+  const review = new Map<number, AlignedAyahEvidence["issues"]>();
   // Words not heard well are shown for review but never counted as mistakes.
   const unheardAt = new Set<string>();
   for (const meta of base.wordsMeta)
@@ -531,8 +552,15 @@ export function applyWordReadout(
     const firstComplete = parts.findIndex(
       (part, other) => partKeys[other] === key && part.complete,
     );
-    const result = scored[firstComplete >= 0 ? firstComplete : k]!;
-    const flaggedBy = meta.status === "recited" && result.best && result.score >= options.tau;
+    const judgedPart = firstComplete >= 0 ? firstComplete : k;
+    const result = scored[judgedPart]!;
+    const reached = meta.status === "recited" && !!result.best;
+    const settled =
+      !options.live ||
+      parts.length - 1 - judgedPart >= SETTLE_PARTS ||
+      result.score >= STRONG_FACTOR * options.tau;
+    const flaggedBy = reached && result.score >= options.tau && settled;
+    const reviewBy = reached && !flaggedBy && result.score >= (options.reviewFloor ?? REVIEW_FLOOR);
     const heardNames = result.best ? heardForm(meta, result.best, name) : [];
     // The readout looks for one wrong sound. A word said wrongly in full (its sounds heard as other sounds) is
     // still a wrong word. A word with sounds merely not decoded is not: the readout judges it by the audio.
@@ -548,6 +576,22 @@ export function applyWordReadout(
               meta.wordIndex < issue.wordSpan.end,
           )
         : undefined;
+    if (reviewBy && !greedy && result.best) {
+      const list = review.get(meta.ayahIndex) ?? [];
+      list.push({
+        id: `q${meta.ayahIndex}-${meta.refWord}`,
+        category:
+          result.best.kind === "cons_sub" || (result.best.kind === "decoded" && result.best.consonant)
+            ? "substituted"
+            : "pronunciation",
+        wordSpan: { start: meta.wordIndex, end: meta.wordIndex + 1 },
+        explanation: `غير مؤكد — ${wordFaultMessage(meta.text, heardNames, describeEdit(result.best, name, meta.ids))}`,
+        detail: faultDetail(meta.text, meta.ids.map(name), heardNames),
+        confidence: null,
+        reviewNeeded: true,
+      });
+      review.set(meta.ayahIndex, list);
+    }
     if (!flaggedBy && !greedy) continue;
     const again = scored[k]!;
     if (
@@ -605,6 +649,7 @@ export function applyWordReadout(
             : issue;
         }),
       ...(flagged.get(ayahIndex) ?? []),
+      ...(review.get(ayahIndex) ?? []),
     ].sort((a, b) => a.wordSpan.start - b.wordSpan.start),
   }));
   return { evidence, mistakes, scores, corrected, unheard, gapEvidence };

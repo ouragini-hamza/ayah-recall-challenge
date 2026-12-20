@@ -99,9 +99,11 @@ describe("a word the model decoded with several wrong sounds", () => {
     expect(out.mistakes.some((m) => m.kind === "substituted")).toBe(true);
   });
 
-  it("is not flagged when only one wrong vowel is that weak", () => {
+  it("is only shown to review (not a mistake) when just one wrong vowel is that weak", () => {
     const out = take([said(4, 4)[0]!, II, said(4, 4)[2]!, I], 0.93);
-    expect(flagged(out)).toEqual([]);
+    expect(flagged(out)).toHaveLength(1);
+    expect(flagged(out)[0]!.reviewNeeded).toBe(true);
+    expect(out.mistakes.some((m) => m.kind === "substituted")).toBe(false);
   });
 
   it("is not flagged when the model only dropped sounds the audio still holds (not wrong ones)", () => {
