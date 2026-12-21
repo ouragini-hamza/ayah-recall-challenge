@@ -507,7 +507,10 @@ export function LiveRound({ ayahs, promptWords, onStart, onStartFailed, onDone }
     <section
       lang="ar"
       dir="rtl"
-      className="grid gap-4 rounded-2xl border border-border bg-card p-5 shadow-soft"
+      className={cn(
+        "grid gap-4 rounded-2xl border border-border bg-card p-5 shadow-soft",
+        phase !== "idle" && "pb-[calc(7rem+env(safe-area-inset-bottom))]",
+      )}
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
@@ -545,26 +548,7 @@ export function LiveRound({ ayahs, promptWords, onStart, onStartFailed, onDone }
               <Volume2 /> تجربة التنبيه
             </Button>
           )}
-          {phase === "listening" && (
-            <>
-              <Button type="button" variant="outline" size="sm" onClick={revealNext} disabled={!canReveal}>
-                <Lightbulb /> كشف الكلمة التالية
-              </Button>
-              <Button type="button" variant="outline" size="sm" onClick={restart} disabled={busy}>
-                <RotateCcw /> إعادة البدء
-              </Button>
-            </>
-          )}
-          {phase === "listening" ? (
-            <Button
-              type="button"
-              variant={allRevealed ? "gold" : "hero"}
-              onClick={finish}
-              className={cn(allRevealed && "shadow-elevated")}
-            >
-              <Square /> إنهاء الجولة
-            </Button>
-          ) : (
+          {phase === "idle" && (
             <Button type="button" variant="hero" onClick={() => void start()} disabled={busy}>
               {busy ? <Loader2 className="animate-spin" /> : <Mic />}
               {error ? "حاول مرة أخرى" : "ابدأ الاستماع"}
@@ -724,6 +708,43 @@ export function LiveRound({ ayahs, promptWords, onStart, onStartFailed, onDone }
               {error.detail}
             </p>
           )}
+        </div>
+      )}
+      {phase !== "idle" && (
+        <div
+          className="fixed inset-x-0 bottom-0 z-40 border-t border-border/80 bg-background/95 px-3 pt-3 shadow-[0_-8px_24px_rgba(0,0,0,0.08)] backdrop-blur supports-[backdrop-filter]:bg-background/85"
+          style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
+        >
+          <div className="mx-auto flex max-w-3xl items-center justify-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={restart}
+              disabled={busy}
+              className="min-w-0 flex-1 sm:flex-none"
+            >
+              <RotateCcw /> إعادة البدء
+            </Button>
+            <Button
+              type="button"
+              variant={allRevealed ? "gold" : "hero"}
+              onClick={finish}
+              className={cn("min-w-0 flex-1 sm:flex-none", allRevealed && "shadow-elevated")}
+            >
+              <Square /> إنهاء الجولة
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={revealNext}
+              disabled={!canReveal}
+              className="min-w-0 flex-1 sm:flex-none"
+            >
+              <Lightbulb /> كشف الكلمة التالية
+            </Button>
+          </div>
         </div>
       )}
     </section>
