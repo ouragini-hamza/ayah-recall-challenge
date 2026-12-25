@@ -165,6 +165,52 @@ function mergeBar(post: Posteriors, blank: number, bar: number): Posteriors {
 export interface WordScore {
   score: number;
   best: Edit | null;
+  /** The word was judged against its form when stopping on it (see `pausalFormOf`), which the audio fits better. */
+  pausal?: boolean;
+}
+
+/**
+ * A silence at least this long (frames, 40 ms each) before the next word means the learner stopped on the word.
+ * Measured on 148 word boundaries of recorded takes: continuous reading leaves 1-10 silent frames (median 2), stops of
+ * 0.5 s or more leave 10 or more (median 20); a few stops with a breath or noise inside read as continuous.
+ */
+export const PAUSE_FRAMES = 12;
+
+const TANWEEN_FATHA = /[\u064B\u08F0]/;
+const TANWEEN_OTHER = /[\u064C\u064D\u08F1\u08F2]/;
+const MARKS = /[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u08D3-\u08FF]/gu;
+
+/**
+ * How a word is recited when the learner stops on it (waqf), when that differs from running on into the next word:
+ * a tanween on fatha becomes a long alef, any other tanween or final short vowel is dropped. Null when it does not
+ * differ, or for a word ending in taa marbuta (which becomes a haa: not handled).
+ */
+export function pausalFormOf(
+  ids: readonly number[],
+  text: string,
+  name: (id: number) => string,
+  idOf: (sound: string) => number | undefined,
+): number[] | null {
+  const n = ids.length;
+  if (n < 3) return null;
+  const letters = text.replace(MARKS, "");
+  if (letters.endsWith("\u0629")) return null;
+  const last = name(ids[n - 1]!);
+  const prev = name(ids[n - 2]!);
+  const short = (sound: string) => sound === "a" || sound === "i" || sound === "u";
+  const aa = idOf("aa");
+  if (TANWEEN_FATHA.test(text)) {
+    if (aa === undefined) return null;
+    if ((last === "\u06BA" || last === "\u0646") && prev === "a") return [...ids.slice(0, n - 2), aa];
+    if (last === "a") return [...ids.slice(0, n - 1), aa];
+    return null;
+  }
+  if (TANWEEN_OTHER.test(text)) {
+    return (last === "\u06BA" || last === "\u0646") && short(prev) ? ids.slice(0, n - 2) : null;
+  }
+  return short(last) && !short(prev) && prev !== "aa" && prev !== "ii" && prev !== "uu"
+    ? ids.slice(0, n - 1)
+    : null;
 }
 
 /** Words the comparison found nothing for, lying between two words that were recited. */
@@ -229,6 +275,11 @@ export function scoreWordsAndGaps(
    * places: a word read with two wrong vowels is not caught if each wrong vowel alone is too weak.
    */
   decoded?: readonly (readonly number[] | null)[],
+  /**
+   * Per word: how it is recited when the learner stops on it. When a pause follows the word (or it is the last one
+   * said) and the audio fits that form better than the running-on form, the word is judged against it.
+   */
+  pausal?: readonly (readonly number[] | null)[],
 ): { scores: WordScore[]; gaps: (GapScore | null)[] } | null {
   if (
     heads.logProbs.frames !== heads.inter1.frames ||
@@ -280,17 +331,52 @@ export function scoreWordsAndGaps(
     const f1 = Math.min(T, aligned.end[c1 - 1]! + MARGIN_FRAMES);
     const left = seq.slice(c0, i0);
     const right = seq.slice(i1, c1);
+    // A word the learner stopped on may be judged against its pausal form, if the audio fits that better.
+    let reading: readonly number[] = word;
+    let pausalUsed = false;
+    const stopForm = pausal?.[w];
+    if (stopForm && stopForm.length > 0) {
+      // How long the silence lasts right before the next word starts (blank nearly certain). Measured on the audio and
+      // not between the aligned tokens: a final sound the learner left out is still placed by the alignment, inside
+      // the pause, and would hide it.
+      // The first two frames before the next word may already be its sound starting, and do not count.
+      const silenceBefore = (frame: number) => {
+        let n = 0;
+        let skipped = 0;
+        for (let t = frame - 1; t >= 0; t--) {
+          if (Math.exp(final.values[t * final.classes + al.blank]!) < 0.8) {
+            if (n === 0 && skipped < 2) {
+              skipped++;
+              continue;
+            }
+            break;
+          }
+          n++;
+        }
+        return n;
+      };
+      const pauseFrames = i1 < seq.length ? silenceBefore(aligned.start[i1]!) : Number.POSITIVE_INFINITY;
+      if (pauseFrames >= PAUSE_FRAMES) {
+        const fit = (tokens: readonly number[]) =>
+          0.5 * ctcLogLik(final, al.blank, [...left, ...tokens, ...right], f0, f1) +
+          0.5 * ctcLogLik(inter, al.blank, [...left, ...tokens, ...right], f0, f1);
+        if (fit(stopForm) > fit(word)) {
+          reading = stopForm;
+          pausalUsed = true;
+        }
+      }
+    }
     const base = (head: Posteriors) =>
-      ctcLogLik(head, al.blank, [...left, ...word, ...right], f0, f1);
+      ctcLogLik(head, al.blank, [...left, ...reading, ...right], f0, f1);
     const baseFinal = base(final);
     const baseInter = base(inter);
-    let best: WordScore = { score: lo, best: null };
+    let best: WordScore = { score: lo, best: null, ...(pausalUsed ? { pausal: true } : {}) };
     const heardForm = decoded?.[w];
     const consonants = new Set(al.consonants);
     const consonantsOf = (ids: readonly number[]) => ids.filter((id) => consonants.has(id)).join(",");
-    const candidates: Edit[] = editsOf(word, al, fusion);
-    if (heardForm && heardForm.length > 0 && heardForm.join(",") !== word.join(",")) {
-      const consonant = consonantsOf(heardForm) !== consonantsOf(word);
+    const candidates: Edit[] = editsOf(reading, al, fusion);
+    if (heardForm && heardForm.length > 0 && heardForm.join(",") !== reading.join(",")) {
+      const consonant = consonantsOf(heardForm) !== consonantsOf(reading);
       candidates.push({
         kind: "decoded",
         tokens: [...heardForm],
@@ -305,7 +391,7 @@ export function scoreWordsAndGaps(
       const dFinal = ctcLogLik(final, al.blank, tokens, f0, f1) - baseFinal;
       const dInter = ctcLogLik(inter, al.blank, tokens, f0, f1) - baseInter;
       const fused = Math.min(hi, Math.max(lo, edit.a * dFinal + (1 - edit.a) * dInter));
-      if (fused > best.score) best = { score: fused, best: edit };
+      if (fused > best.score) best = { score: fused, best: edit, ...(pausalUsed ? { pausal: true } : {}) };
     }
     return best;
   });
@@ -502,6 +588,13 @@ export function applyWordReadout(
     const ids = meta.heardNames.map((n) => idOfName.get(n));
     return ids.every((id): id is number => id !== undefined) ? ids : null;
   });
+  // How each word is recited when the learner stops on it (see `pausalFormOf`).
+  const pausalForms = parts.map((part, k) => {
+    const meta = base.wordsMeta.find((m) => `${m.ayahIndex}:${m.refWord}` === partKeys[k]);
+    return meta
+      ? pausalFormOf(part.ids, meta.text, (id) => run.vocab[id] ?? "", (sound) => idOfName.get(sound))
+      : null;
+  });
   const both = scoreWordsAndGaps(
     heads,
     al,
@@ -510,6 +603,7 @@ export function applyWordReadout(
     options.fusion,
     known,
     decodedForms,
+    pausalForms,
   );
   if (!both) return null;
   const scored = both.scores;
