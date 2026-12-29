@@ -1,4 +1,6 @@
 import type { AssessmentResult } from "@/lib/assessment/adapter";
+import type { Level } from "@/lib/exam/levels";
+import type { RoundReview } from "@/lib/review/review";
 import type { Ayah, RangeSelection } from "@/lib/quran/types";
 
 export type RecitationMode = "continuous" | "prompt-only";
@@ -10,6 +12,10 @@ export interface ExamSettings {
   ayahsPerRound: number;
   avoidRepeats: boolean;
   mode: RecitationMode;
+  /** Absent in sessions saved before levels existed (they were "medium"). */
+  level?: Level;
+  /** Passages built only from ayahs with confirmed mistakes. */
+  mistakesOnly?: boolean;
 }
 
 export interface RoundRecord {
@@ -23,6 +29,8 @@ export interface RoundRecord {
   hintUsed: boolean;
   assessment: AssessmentResult | null;
   selfAssessment: SelfAssessment | null;
+  /** The learner's verdict on each mistake the model found. */
+  review?: RoundReview | null;
 }
 
 export interface ExamSession {
