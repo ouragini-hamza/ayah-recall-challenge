@@ -4,13 +4,15 @@ import type { AssessmentResult } from "@/lib/assessment/adapter";
 import { recitedPassages } from "@/lib/exam/coverage";
 import { selectAlternativeStartIndex, selectPassages, selectSmartPassages } from "@/lib/exam/selection";
 import type { Ayah } from "@/lib/quran/types";
+import type { RoundReview } from "@/lib/review/review";
+import { isDue, mistakePassages, weakSpots } from "@/lib/review/weak-spots";
 import { loadHistory, saveSessionToHistory } from "./history";
 import type { ExamSession, ExamSettings, RoundRecord, SelfAssessment } from "./types";
 
 interface SessionContextValue {
   session: ExamSession | null;
   canRerollPosition: boolean;
-  startSession: (settings: ExamSettings, rangeAyahs: Ayah[], rangeLabel: string) => ExamSession;
+  startSession: (settings: ExamSettings, rangeAyahs: Ayah[], rangeLabel: string) => ExamSession | null;
   restartSession: () => ExamSession | null;
   rerollCurrentPosition: () => void;
   submitRound: (
@@ -19,6 +21,7 @@ interface SessionContextValue {
   ) => void;
   markHintUsed: (index: number) => void;
   rateRound: (index: number, value: SelfAssessment) => void;
+  reviewRound: (index: number, review: RoundReview) => void;
   advance: () => void;
   completeSession: () => void;
   clearSession: () => void;
@@ -32,20 +35,25 @@ function newId() {
     : `s-${Date.now()}-${Math.round(Math.random() * 1e9)}`;
 }
 
-function buildSession(settings: ExamSettings, rangeAyahs: Ayah[], rangeLabel: string): ExamSession {
+/** Null when "my mistakes only" is asked and there is nothing left to practise in the range. */
+function buildSession(settings: ExamSettings, rangeAyahs: Ayah[], rangeLabel: string): ExamSession | null {
+  const history = loadHistory();
+  const spots = weakSpots(history);
+  const { ayahsPerRound, rounds: wanted } = settings;
   // "Avoid repeats" also looks at past tests: passages the learner has already recited are chosen less, and the
-  // rounds of this test are spread out and do not overlap.
-  const passages = settings.avoidRepeats
-    ? selectSmartPassages(rangeAyahs, {
-        ayahsPerRound: settings.ayahsPerRound,
-        rounds: settings.rounds,
-        history: recitedPassages(loadHistory()),
-      })
-    : selectPassages(rangeAyahs, {
-        ayahsPerRound: settings.ayahsPerRound,
-        rounds: settings.rounds,
-        avoidRepeats: false,
-      });
+  // rounds of this test are spread out and do not overlap. Ayahs with confirmed mistakes come back more often.
+  const weakKeys = new Set(spots.filter((s) => isDue(s, Date.now())).map((s) => s.ayah.key));
+  const passages = settings.mistakesOnly
+    ? mistakePassages(rangeAyahs, spots, { ayahsPerRound, rounds: wanted })
+    : settings.avoidRepeats
+      ? selectSmartPassages(rangeAyahs, {
+          ayahsPerRound,
+          rounds: wanted,
+          history: recitedPassages(history),
+          weakKeys,
+        })
+      : selectPassages(rangeAyahs, { ayahsPerRound, rounds: wanted, avoidRepeats: false });
+  if (passages.length === 0) return null;
   const now = Date.now();
   const rounds: RoundRecord[] = passages.map((ayahs, index) => ({
     index,
@@ -61,7 +69,8 @@ function buildSession(settings: ExamSettings, rangeAyahs: Ayah[], rangeLabel: st
   return {
     id: newId(),
     version: 1,
-    settings,
+    // There may be fewer weak places than the rounds asked for.
+    settings: settings.mistakesOnly ? { ...settings, rounds: passages.length } : settings,
     rangeLabel,
     startedAt: now,
     finishedAt: null,
@@ -84,6 +93,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const startSession = useCallback<SessionContextValue["startSession"]>(
     (settings, rangeAyahs, rangeLabel) => {
       const next = buildSession(settings, rangeAyahs, rangeLabel);
+      if (!next) return null;
       setRangeCache({ ayahs: rangeAyahs, label: rangeLabel });
       setSession(next);
       return next;
@@ -94,7 +104,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const restartSession = useCallback(() => {
     if (!session || !rangeCache) return null;
     const next = buildSession(session.settings, rangeCache.ayahs, rangeCache.label);
-    setSession(next);
+    if (next) setSession(next);
     return next;
   }, [rangeCache, session]);
 
@@ -138,6 +148,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
                 hintUsed: false,
                 assessment: null,
                 selfAssessment: null,
+                review: null,
               }
             : round,
         ),
@@ -154,6 +165,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const rateRound = useCallback(
     (index: number, value: SelfAssessment) => updateRound(index, { selfAssessment: value }),
+    [updateRound],
+  );
+
+  const reviewRound = useCallback(
+    (index: number, review: RoundReview) => updateRound(index, { review }),
     [updateRound],
   );
 
@@ -191,6 +207,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const canRerollPosition = Boolean(
     session &&
       rangeCache &&
+      !session.settings.mistakesOnly &&
       session.rounds[session.currentIndex]?.finishedAt === null &&
       rangeCache.ayahs.length > session.settings.ayahsPerRound,
   );
@@ -205,6 +222,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       submitRound,
       markHintUsed,
       rateRound,
+      reviewRound,
       advance,
       completeSession,
       clearSession,
@@ -218,6 +236,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       submitRound,
       markHintUsed,
       rateRound,
+      reviewRound,
       advance,
       completeSession,
       clearSession,

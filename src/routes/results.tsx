@@ -57,7 +57,8 @@ function ResultsPage() {
           variant="hero"
           size="lg"
           onClick={() => {
-            if (restartSession()) navigate({ to: "/exam" });
+            // Nothing left to practise ("my mistakes only"): back to the setup, which says so.
+            navigate({ to: restartSession() ? "/exam" : "/" });
           }}
         >
           <RotateCcw /> {t.results.restart}
