@@ -10,7 +10,7 @@ import { mapAlignedCorrections, type PassageCorrections } from "./corrections";
 import { hasQuranLabKey, QuranLabFailure, type QuranLabError } from "./quranlab";
 import { inferRecording, type RawObservation } from "./quranlab-inference";
 import { transcribeRecording } from "./transcriber";
-import { headSetFrom, judgeFinal, type JudgeMethod } from "./final-judge";
+import { headSetFrom, judgeFinal, type JudgeMethod, type WordScores } from "./final-judge";
 import type { Preset } from "./word-readout";
 import { diffToEvidence, diffTranscript } from "./word-diff";
 
@@ -39,6 +39,9 @@ export type AssessmentResult =
       method?: JudgeMethod;
       /** Sensitivity preset used by the word readout. */
       preset?: Preset;
+      /** Readout scores and model version, only to annotate the learner's review verdicts. */
+      wordScores?: WordScores;
+      modelVersion?: string;
       /** Raw model output, kept only in the live session (for the optional data download). */
       observation?: RawObservation;
     }
@@ -48,6 +51,8 @@ export interface AssessmentInput {
   audio: Blob | null;
   expected: Ayah[];
   signal?: AbortSignal;
+  /** How many words of the first ayah were shown (they are not judged). Defaults to the usual prompt. */
+  promptWords?: number;
 }
 
 export interface RecitationAssessmentProvider {
@@ -86,14 +91,15 @@ export const wordDiffProvider: RecitationAssessmentProvider = {
   id: "quran-asr-word-diff",
   label: "Quran speech-to-text word comparison",
   isConfigured: true,
-  async assess({ audio, expected, signal }) {
+  async assess({ audio, expected, signal, promptWords: shownWords }) {
     const providerId = "quran-asr-word-diff";
     if (!audio) return { status: "no_recording", providerId };
     const first = expected[0];
     if (!first) return { status: "error", providerId, message: "empty_passage" };
     try {
       const transcript = await transcribeRecording(audio, signal);
-      const promptWords = buildPromptExcerpt(first).words.split(/\s+/u).filter(Boolean).length;
+      const promptWords =
+        shownWords ?? buildPromptExcerpt(first).words.split(/\s+/u).filter(Boolean).length;
       const diff = diffTranscript(expected, transcript, promptWords);
       const { evidence, mistakes } = diffToEvidence(expected, diff);
       return {
@@ -122,7 +128,7 @@ export const tajweedFormerProvider: RecitationAssessmentProvider = {
   get isConfigured() {
     return hasQuranLabKey();
   },
-  async assess({ audio, expected, signal }) {
+  async assess({ audio, expected, signal, promptWords: shownWords }) {
     const providerId = "tajweedformer-v4";
     if (!audio) return { status: "no_recording", providerId };
     if (!hasQuranLabKey()) return { status: "setup_needed", providerId };
@@ -131,8 +137,9 @@ export const tajweedFormerProvider: RecitationAssessmentProvider = {
       const { capture } = observation;
       const first = expected[0];
       if (!capture.reference || !first) return { status: "observed", providerId, observation };
-      const promptWords = buildPromptExcerpt(first).words.split(/\s+/u).filter(Boolean).length;
-      const { evidence, mistakes, method } = judgeFinal(
+      const promptWords =
+        shownWords ?? buildPromptExcerpt(first).words.split(/\s+/u).filter(Boolean).length;
+      const { evidence, mistakes, method, wordScores } = judgeFinal(
         expected,
         {
           vocab: capture.vocab,
@@ -155,6 +162,8 @@ export const tajweedFormerProvider: RecitationAssessmentProvider = {
         mistakes,
         corrections: mapAlignedCorrections(expected, evidence),
         method,
+        ...(wordScores ? { wordScores } : {}),
+        modelVersion: observation.modelVersion,
         observation,
       };
     } catch (error) {

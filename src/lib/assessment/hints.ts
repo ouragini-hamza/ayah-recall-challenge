@@ -14,7 +14,7 @@ export interface HintedWord {
 const BASMALAH = ["بسم", "الله", "الرحمن", "الرحيم"];
 
 /** Source indices of the real words of an ayah (waqf signs and a leading Basmalah excluded). */
-function realWordIndexes(ayah: Ayah): number[] {
+export function realWordIndexes(ayah: Ayah): number[] {
   const real = sourceWords(ayah.text)
     .map((token, index) => ({ index, norm: normalizeWord(token.text) }))
     .filter((token) => token.norm.length > 0);

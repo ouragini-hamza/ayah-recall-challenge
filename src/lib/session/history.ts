@@ -26,9 +26,13 @@ function write(sessions: ExamSession[]) {
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions.slice(0, MAX_SESSIONS)));
 }
 
-function withoutObservation<T extends { observation?: unknown }>(result: T): T {
+function withoutObservation<T extends { observation?: unknown; wordScores?: unknown }>(
+  result: T,
+): T {
   const copy = { ...result };
   delete copy.observation;
+  // The scores of reviewed mistakes live on in `round.review`; the rest are not kept.
+  delete copy.wordScores;
   return copy;
 }
 

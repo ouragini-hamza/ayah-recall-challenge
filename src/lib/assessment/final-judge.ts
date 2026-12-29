@@ -11,6 +11,9 @@ export const WORD_PRESET: Preset = "general";
 
 export type JudgeMethod = "readout" | "greedy";
 
+/** The readout's score of each recited word, keyed `ayahIndex:wordIndex` (source word indexing). */
+export type WordScores = Record<string, { score: number; kind: string }>;
+
 export function headSetFrom(get: (name: string) => Posteriors | null | undefined): HeadSet | null {
   const logProbs = get("log_probs");
   const inter1 = get("inter1_log_probs");
@@ -24,7 +27,12 @@ export function judgeFinal(
   heads: HeadSet | null,
   calibration: Readonly<Record<string, unknown>> | null | undefined,
   preset: Preset = WORD_PRESET,
-): { evidence: AlignedAyahEvidence[]; mistakes: WordMistake[]; method: JudgeMethod } {
+): {
+  evidence: AlignedAyahEvidence[];
+  mistakes: WordMistake[];
+  method: JudgeMethod;
+  wordScores?: WordScores;
+} {
   const base = unitDiffToEvidence(ayahs, run, promptWords);
   let readout: ReturnType<typeof applyWordReadout> = null;
   try {
@@ -32,7 +40,16 @@ export function judgeFinal(
   } catch (error) {
     console.error("[final-judge] word readout failed, using the sound comparison", error);
   }
-  return readout
-    ? { evidence: readout.evidence, mistakes: readout.mistakes, method: "readout" }
-    : { evidence: base.evidence, mistakes: base.mistakes, method: "greedy" };
+  if (!readout) return { evidence: base.evidence, mistakes: base.mistakes, method: "greedy" };
+  // Kept beside the learner's verdict on a mistake, for choosing thresholds later. Changes no judgement.
+  const wordScores: WordScores = {};
+  for (const meta of base.wordsMeta) {
+    const scored = readout.scores.get(`${meta.ayahIndex}:${meta.refWord}`);
+    if (scored?.best)
+      wordScores[`${meta.ayahIndex}:${meta.wordIndex}`] = {
+        score: scored.score,
+        kind: scored.best.kind,
+      };
+  }
+  return { evidence: readout.evidence, mistakes: readout.mistakes, method: "readout", wordScores };
 }
