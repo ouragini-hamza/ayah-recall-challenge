@@ -1,9 +1,10 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 
 import type { AssessmentResult } from "@/lib/assessment/adapter";
-import { selectAlternativeStartIndex, selectPassages } from "@/lib/exam/selection";
+import { recitedPassages } from "@/lib/exam/coverage";
+import { selectAlternativeStartIndex, selectPassages, selectSmartPassages } from "@/lib/exam/selection";
 import type { Ayah } from "@/lib/quran/types";
-import { saveSessionToHistory } from "./history";
+import { loadHistory, saveSessionToHistory } from "./history";
 import type { ExamSession, ExamSettings, RoundRecord, SelfAssessment } from "./types";
 
 interface SessionContextValue {
@@ -32,11 +33,19 @@ function newId() {
 }
 
 function buildSession(settings: ExamSettings, rangeAyahs: Ayah[], rangeLabel: string): ExamSession {
-  const passages = selectPassages(rangeAyahs, {
-    ayahsPerRound: settings.ayahsPerRound,
-    rounds: settings.rounds,
-    avoidRepeats: settings.avoidRepeats,
-  });
+  // "Avoid repeats" also looks at past tests: passages the learner has already recited are chosen less, and the
+  // rounds of this test are spread out and do not overlap.
+  const passages = settings.avoidRepeats
+    ? selectSmartPassages(rangeAyahs, {
+        ayahsPerRound: settings.ayahsPerRound,
+        rounds: settings.rounds,
+        history: recitedPassages(loadHistory()),
+      })
+    : selectPassages(rangeAyahs, {
+        ayahsPerRound: settings.ayahsPerRound,
+        rounds: settings.rounds,
+        avoidRepeats: false,
+      });
   const now = Date.now();
   const rounds: RoundRecord[] = passages.map((ayahs, index) => ({
     index,

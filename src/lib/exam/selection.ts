@@ -1,5 +1,6 @@
 /** Random passage selection and prompt excerpts. Pure and RNG-injectable for tests. */
 import type { Ayah } from "@/lib/quran/types";
+import { ayahFreshness, type RecitedPassage } from "./coverage";
 
 export type Rng = () => number;
 
@@ -79,6 +80,79 @@ export function selectStartIndices({
     pool.splice(idx, 1);
   }
   return result;
+}
+
+export interface SmartSelectionOptions {
+  ayahsPerRound: number;
+  rounds: number;
+  /** What the learner recited before (see `recitedPassages`). */
+  history: readonly RecitedPassage[];
+  now?: number;
+  rng?: Rng;
+}
+
+/**
+ * Chooses `rounds` passages of `ayahsPerRound` consecutive ayahs, preferring the ones the learner has not recited:
+ *  - a passage is weighted by how fresh its ayahs are (never recited: 1, recited today: low), so a place whose ayahs
+ *    were mostly recited before is rarely chosen again;
+ *  - passages of one test do not overlap, and those close to one already chosen are less likely, so the rounds are
+ *    spread over the range and not neighbours (22 and then 23);
+ *  - when the range is too small for that, the rules relax step by step and, in the end, repeats are allowed.
+ */
+export function selectSmartStarts(
+  rangeKeys: readonly string[],
+  { ayahsPerRound, rounds, history, now = Date.now(), rng = Math.random }: SmartSelectionOptions,
+): number[] {
+  const validCount = rangeKeys.length - ayahsPerRound + 1;
+  if (validCount < 1 || rounds < 1) return [];
+  const fresh = ayahFreshness(history, rangeKeys, now);
+  // A passage is as fresh as the product of its ayahs' freshness, so even one ayah recited today makes it unlikely;
+  // squared, a mostly used-up passage is far less likely than a mostly fresh one, but never impossible.
+  const base = Array.from({ length: validCount }, (_, start) => {
+    let product = 1;
+    for (let i = start; i < start + ayahsPerRound; i++) product *= fresh.get(rangeKeys[i]!) ?? 1;
+    return Math.pow(product, 2) + 1e-12;
+  });
+  const chosen: number[] = [];
+  const pickWeighted = (weights: readonly number[]): number | null => {
+    const total = weights.reduce((sum, weight) => sum + weight, 0);
+    if (!(total > 0)) return null;
+    let point = rng() * total;
+    for (let i = 0; i < weights.length; i++) {
+      point -= weights[i]!;
+      if (point < 0) return i;
+    }
+    return weights.length - 1;
+  };
+  while (chosen.length < rounds) {
+    const weights = base.map((weight, start) => {
+      let w = weight;
+      for (const other of chosen) {
+        const distance = Math.abs(start - other);
+        if (distance < ayahsPerRound) return 0; // overlaps a passage already chosen
+        if (distance < 3 * ayahsPerRound) w *= 0.3; // a neighbour: spread the rounds out
+      }
+      return w;
+    });
+    let pick = pickWeighted(weights);
+    if (pick === null) {
+      // No room left without overlap: take the passage that overlaps the others least.
+      const overlaps = base.map((_, start) =>
+        chosen.reduce((sum, other) => sum + Math.max(0, ayahsPerRound - Math.abs(start - other)), 0),
+      );
+      const least = Math.min(...overlaps);
+      pick = pickWeighted(base.map((weight, start) => (overlaps[start] === least ? weight : 0))) ?? 0;
+    }
+    chosen.push(pick);
+  }
+  return chosen;
+}
+
+export function selectSmartPassages(rangeAyahs: Ayah[], options: SmartSelectionOptions): Ayah[][] {
+  return selectSmartStarts(
+    rangeAyahs.map((ayah) => ayah.key),
+    options,
+  ).map((start) => rangeAyahs.slice(start, start + options.ayahsPerRound));
 }
 
 export function selectPassages(
