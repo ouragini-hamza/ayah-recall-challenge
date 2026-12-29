@@ -87,9 +87,14 @@ export interface SmartSelectionOptions {
   rounds: number;
   /** What the learner recited before (see `recitedPassages`). */
   history: readonly RecitedPassage[];
+  /** Ayahs with confirmed mistakes that are due for practice: passages holding them are chosen more often. */
+  weakKeys?: ReadonlySet<string>;
   now?: number;
   rng?: Rng;
 }
+
+/** How much each weak ayah in a passage raises its chance of being chosen. */
+export const WEAK_BOOST = 8;
 
 /**
  * Chooses `rounds` passages of `ayahsPerRound` consecutive ayahs, preferring the ones the learner has not recited:
@@ -101,7 +106,7 @@ export interface SmartSelectionOptions {
  */
 export function selectSmartStarts(
   rangeKeys: readonly string[],
-  { ayahsPerRound, rounds, history, now = Date.now(), rng = Math.random }: SmartSelectionOptions,
+  { ayahsPerRound, rounds, history, weakKeys, now = Date.now(), rng = Math.random }: SmartSelectionOptions,
 ): number[] {
   const validCount = rangeKeys.length - ayahsPerRound + 1;
   if (validCount < 1 || rounds < 1) return [];
@@ -110,8 +115,13 @@ export function selectSmartStarts(
   // squared, a mostly used-up passage is far less likely than a mostly fresh one, but never impossible.
   const base = Array.from({ length: validCount }, (_, start) => {
     let product = 1;
-    for (let i = start; i < start + ayahsPerRound; i++) product *= fresh.get(rangeKeys[i]!) ?? 1;
-    return Math.pow(product, 2) + 1e-12;
+    let weak = 0;
+    for (let i = start; i < start + ayahsPerRound; i++) {
+      // A weak ayah is wanted back, so having recited it recently does not count against it.
+      if (weakKeys?.has(rangeKeys[i]!)) weak++;
+      else product *= fresh.get(rangeKeys[i]!) ?? 1;
+    }
+    return (Math.pow(product, 2) + 1e-12) * (1 + WEAK_BOOST * weak);
   });
   const chosen: number[] = [];
   const pickWeighted = (weights: readonly number[]): number | null => {
@@ -190,7 +200,7 @@ export function buildPromptExcerpt(
   }
   const tokens = text.split(/\s+/).filter((t) => t.length > 0 && !MARK_ONLY.test(t));
   // Never reveal a whole multi-word ayah: show at most half of it.
-  const count = Math.max(1, Math.min(maxWords, Math.floor(tokens.length / 2) || 1));
+  const count = maxWords <= 0 ? 0 : Math.max(1, Math.min(maxWords, Math.floor(tokens.length / 2) || 1));
   return {
     words: tokens.slice(0, count).join(" "),
     truncated: count < tokens.length,
