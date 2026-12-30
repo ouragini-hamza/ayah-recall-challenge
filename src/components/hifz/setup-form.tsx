@@ -16,11 +16,15 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { LIMITS, validateSettings } from "@/lib/exam/range";
+import { LEVEL_ORDER, type Level } from "@/lib/exam/levels";
+import { LIMITS, rangeBounds, toGlobal, validateSettings } from "@/lib/exam/range";
 import { describeRange } from "@/lib/format";
 import { format, useStrings } from "@/lib/i18n";
+import { ar } from "@/lib/i18n/ar";
 import { loadRangeAyahs } from "@/lib/quran/service";
 import type { QuranMeta, RangeSelection, VersePosition } from "@/lib/quran/types";
+import { weakSpots, type WeakSpot } from "@/lib/review/weak-spots";
+import { loadHistory } from "@/lib/session/history";
 import { useSession } from "@/lib/session/session-context";
 import type { ExamSettings, RecitationMode } from "@/lib/session/types";
 import { NumberStepper } from "./number-stepper";
@@ -38,6 +42,8 @@ interface FormState {
   ayahsPerRound: number;
   avoidRepeats: boolean;
   mode: RecitationMode;
+  level: Level;
+  mistakesOnly: boolean;
 }
 
 const DEFAULTS: FormState = {
@@ -50,6 +56,8 @@ const DEFAULTS: FormState = {
   ayahsPerRound: LIMITS.ayahsPerRound.default,
   avoidRepeats: true,
   mode: "continuous",
+  level: "medium",
+  mistakesOnly: false,
 };
 
 function toRange(s: FormState): RangeSelection {
@@ -64,7 +72,10 @@ export function SetupForm({ meta }: { meta: QuranMeta }) {
   const { startSession } = useSession();
   const [form, setForm] = useState<FormState>(DEFAULTS);
 
+  const [spots, setSpots] = useState<WeakSpot[]>([]);
+
   useEffect(() => {
+    setSpots(weakSpots(loadHistory()));
     try {
       const raw = window.localStorage.getItem(LAST_SETTINGS_KEY);
       if (raw) setForm({ ...DEFAULTS, ...(JSON.parse(raw) as Partial<FormState>) });
@@ -82,6 +93,15 @@ export function SetupForm({ meta }: { meta: QuranMeta }) {
   );
   const willRepeat = validation.ok && form.avoidRepeats && validation.distinctStarts < form.rounds;
 
+  const bounds = validation.available > 0 ? rangeBounds(range, meta) : null;
+  const weakInRange = bounds
+    ? spots.filter(({ ayah }) => {
+        const at = toGlobal({ surah: ayah.surahNumber, ayah: ayah.ayahNumber }, meta);
+        return at >= bounds.startGlobal && at <= bounds.endGlobal;
+      }).length
+    : 0;
+  const mistakesOnly = form.mistakesOnly && weakInRange > 0;
+
   const start = useMutation({
     mutationFn: async () => {
       const settings: ExamSettings = {
@@ -90,13 +110,18 @@ export function SetupForm({ meta }: { meta: QuranMeta }) {
         ayahsPerRound: form.ayahsPerRound,
         avoidRepeats: form.avoidRepeats,
         mode: form.mode,
+        level: form.level,
+        mistakesOnly,
       };
       const ayahs = await loadRangeAyahs(range, meta);
       return { settings, ayahs };
     },
     onSuccess: ({ settings, ayahs }) => {
       window.localStorage.setItem(LAST_SETTINGS_KEY, JSON.stringify(form));
-      startSession(settings, ayahs, describeRange(settings.range, meta));
+      if (startSession(settings, ayahs, describeRange(settings.range, meta)) === null) {
+        setSpots(weakSpots(loadHistory()));
+        return;
+      }
       navigate({ to: "/exam" });
     },
   });
@@ -296,6 +321,53 @@ export function SetupForm({ meta }: { meta: QuranMeta }) {
               checked={form.avoidRepeats}
               onCheckedChange={(avoidRepeats) => update({ avoidRepeats })}
             />
+          </div>
+
+          <div lang="ar" dir="rtl" className="mt-6 grid gap-4">
+            <fieldset>
+              <legend className="text-sm font-medium">{ar.levels.title}</legend>
+              <RadioGroup
+                dir="rtl"
+                value={form.level}
+                onValueChange={(v) => update({ level: v as Level })}
+                className="mt-3 grid gap-3 sm:grid-cols-2"
+              >
+                {LEVEL_ORDER.map((level) => (
+                  <Label
+                    key={level}
+                    htmlFor={`level-${level}`}
+                    className="flex cursor-pointer items-start gap-3 rounded-xl border border-border p-4 font-normal transition-colors has-[[data-state=checked]]:border-primary has-[[data-state=checked]]:bg-accent"
+                  >
+                    <RadioGroupItem id={`level-${level}`} value={level} className="mt-0.5" />
+                    <span className="grid gap-1">
+                      <span className="text-sm font-medium">{ar.levels.names[level]}</span>
+                      <span className="text-xs text-muted-foreground">
+                        {ar.levels.hints[level]}
+                      </span>
+                    </span>
+                  </Label>
+                ))}
+              </RadioGroup>
+            </fieldset>
+            <div className="flex items-start justify-between gap-4 rounded-xl bg-muted p-4">
+              <div>
+                <Label htmlFor="mistakes-only" className="text-sm font-medium">
+                  {ar.weak.onlyTitle}
+                </Label>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {weakInRange > 0
+                    ? format(ar.weak.onlyHint, { count: weakInRange })
+                    : ar.weak.none}
+                </p>
+              </div>
+              <Switch
+                id="mistakes-only"
+                dir="ltr"
+                checked={mistakesOnly}
+                disabled={weakInRange === 0}
+                onCheckedChange={(value) => update({ mistakesOnly: value })}
+              />
+            </div>
           </div>
 
           <fieldset className="mt-6">
