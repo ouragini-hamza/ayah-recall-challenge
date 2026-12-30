@@ -2,7 +2,9 @@ import { Eye, Mic } from "lucide-react";
 
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { formatDuration, passageReference } from "@/lib/format";
-import { useStrings } from "@/lib/i18n";
+import { format, useStrings } from "@/lib/i18n";
+import { ar } from "@/lib/i18n/ar";
+import { detectedMistakes, reviewedCorrections } from "@/lib/review/review";
 import type { ExamSession, SelfAssessment } from "@/lib/session/types";
 import { cn } from "@/lib/utils";
 import { PassageText } from "./ayah-text";
@@ -84,9 +86,22 @@ export function SessionReport({ session }: { session: ExamSession }) {
                 </span>
               </AccordionTrigger>
               <AccordionContent className="pb-5">
-                <PassageText ayahs={r.ayahs} corrections={r.assessment?.status === "completed" ? r.assessment.corrections : undefined} />
+                <PassageText ayahs={r.ayahs} corrections={
+                    r.assessment?.status === "completed" && r.assessment.corrections
+                      ? reviewedCorrections(r.assessment.corrections, r.review)
+                      : undefined
+                  } />
                 <div className="mt-4 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                   <AssessmentStatus result={r.assessment} />
+                  {r.review?.confirmedAt != null && (
+                    <span lang="ar" dir="rtl">
+                      {format(ar.review.confirmedCount, {
+                        count: detectedMistakes(r.ayahs, r.assessment, r.review).filter(
+                          (m) => m.verdict === "mistake",
+                        ).length,
+                      })}
+                    </span>
+                  )}
                   {r.hadRecording && (
                     <span className="inline-flex items-center gap-1">
                       <Mic className="size-3.5" aria-hidden="true" /> {t.results.recorded} · {formatDuration(r.recordingMs)}

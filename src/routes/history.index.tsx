@@ -5,6 +5,7 @@ import { useEffect, useState, type ReactNode } from "react";
 
 import { SelfAssessmentBadge } from "@/components/hifz/assessment-status";
 import { StarMark } from "@/components/hifz/star-mark";
+import { WeakSpots } from "@/components/hifz/weak-spots";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -87,6 +88,8 @@ function HistoryPage() {
           />
         )}
       </header>
+
+      {sessions && <WeakSpots sessions={sessions} />}
 
       {sessions === null ? (
         <div className="grid gap-3">
