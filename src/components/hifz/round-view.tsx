@@ -5,13 +5,17 @@ import { Button } from "@/components/ui/button";
 import { useRecorder } from "@/hooks/use-recorder";
 import { getAssessmentProvider } from "@/lib/assessment/adapter";
 import { downloadJson } from "@/lib/assessment/live-trace";
+import { levelRules } from "@/lib/exam/levels";
 import { buildPromptExcerpt } from "@/lib/exam/selection";
-import { formatDuration, passageReference } from "@/lib/format";
-import { useStrings } from "@/lib/i18n";
+import { formatDuration, passageReference, toArabicNumerals } from "@/lib/format";
+import { format, useStrings } from "@/lib/i18n";
+import { ar } from "@/lib/i18n/ar";
+import { detectedMistakes, reviewedCorrections } from "@/lib/review/review";
 import type { ExamSession, SelfAssessment } from "@/lib/session/types";
 import { useSession } from "@/lib/session/session-context";
 import { cn } from "@/lib/utils";
 import { PassageText } from "./ayah-text";
+import { MistakeReview } from "./mistake-review";
 import { AssessmentStatus, selfAssessmentTone } from "./assessment-status";
 import { RecorderPanel } from "./recorder-panel";
 import { LiveRound } from "./live-round";
@@ -28,6 +32,7 @@ export function RoundView({ session, onFinishSession }: RoundViewProps) {
   const {
     submitRound,
     rateRound,
+    reviewRound,
     advance,
     markHintUsed,
     canRerollPosition,
@@ -62,10 +67,18 @@ export function RoundView({ session, onFinishSession }: RoundViewProps) {
 
   const first = round?.ayahs[0];
   if (!round || !first) return null;
-  const prompt = buildPromptExcerpt(first);
+  const rules = levelRules(session.settings.level);
+  const prompt = buildPromptExcerpt(first, rules.promptWords);
   const promptWordCount = prompt.words.split(/\s+/u).filter(Boolean).length;
   const roundElapsed =
     round.startedAt && now ? (round.finishedAt ?? now) - round.startedAt : 0;
+  const corrections =
+    round.assessment?.status === "completed" && round.assessment.corrections
+      ? reviewedCorrections(round.assessment.corrections, round.review)
+      : undefined;
+  const reviewPending =
+    round.review?.confirmedAt == null &&
+    detectedMistakes(round.ayahs, round.assessment, round.review).length > 0;
   const positionLocked =
     lockedRoundIndex === round.index ||
     (recorder.status !== "idle" && recorder.status !== "error");
@@ -78,7 +91,12 @@ export function RoundView({ session, onFinishSession }: RoundViewProps) {
     try {
       const audio = continuous ? await recorder.stop() : null;
       const provider = getAssessmentProvider();
-      const assessment = await provider.assess({ audio, expected: round.ayahs, signal: controller.signal });
+      const assessment = await provider.assess({
+        audio,
+        expected: round.ayahs,
+        signal: controller.signal,
+        promptWords: promptWordCount,
+      });
       submitRound(round.index, {
         recordingMs: continuous ? recorder.elapsedMs : 0,
         hadRecording: !!audio,
@@ -111,16 +129,26 @@ export function RoundView({ session, onFinishSession }: RoundViewProps) {
         <div className="pointer-events-none absolute inset-0 bg-geometric opacity-50" aria-hidden="true" />
         <div className="relative">
           <p className="text-xs font-medium uppercase tracking-[0.25em] text-gold">{t.exam.beginFrom}</p>
-          <p lang="ar" dir="rtl" className="quran-text mt-6 text-4xl sm:text-5xl md:text-6xl">
-            {prompt.words}
-            {prompt.truncated && <span className="text-gold"> …</span>}
-          </p>
+          {promptWordCount > 0 ? (
+            <p lang="ar" dir="rtl" className="quran-text mt-6 text-4xl sm:text-5xl md:text-6xl">
+              {prompt.words}
+              {prompt.truncated && <span className="text-gold"> …</span>}
+            </p>
+          ) : (
+            // No words at this level: the surah and the ayah number say where to start.
+            <div lang="ar" dir="rtl" className="mt-6">
+              <p className="font-arabic text-2xl text-gold">{first.surahNameArabic}</p>
+              <p className="mt-2 text-4xl font-semibold sm:text-5xl">
+                {format(ar.levels.ayahPrompt, { number: toArabicNumerals(first.ayahNumber) })}
+              </p>
+            </div>
+          )}
           <p className="mt-8 text-sm text-primary-foreground/75">{t.exam.continueHint}</p>
           {prompt.basmalahOmitted && (
             <p className="mt-1 text-xs text-primary-foreground/60">{t.exam.basmalahNote}</p>
           )}
           <div className="mt-6 flex flex-wrap justify-center gap-2">
-            {round.hintUsed || submitted ? (
+            {promptWordCount === 0 ? null : round.hintUsed || submitted ? (
               <p className="rounded-full bg-primary-deep/60 px-4 py-1.5 text-sm">
                 <span className="text-gold">{t.exam.hintLabel}:</span> {first.surahNameEnglish}{" "}
                 <span lang="ar" className="font-arabic">
@@ -163,6 +191,7 @@ export function RoundView({ session, onFinishSession }: RoundViewProps) {
           key={round.index}
           ayahs={round.ayahs}
           promptWords={promptWordCount}
+          maxReveals={rules.reveals}
           onStart={() => setLockedRoundIndex(round.index)}
           onStartFailed={() => setLockedRoundIndex(null)}
           onDone={(assessment, ms, trace) => {
@@ -209,7 +238,7 @@ export function RoundView({ session, onFinishSession }: RoundViewProps) {
               </h2>
               <span className="text-sm text-muted-foreground">{passageReference(round.ayahs)}</span>
             </div>
-            <PassageText ayahs={round.ayahs} corrections={round.assessment?.status === "completed" ? round.assessment.corrections : undefined} className="mt-5" />
+            <PassageText ayahs={round.ayahs} corrections={corrections} className="mt-5" />
             <div className="mt-5 flex flex-wrap items-center gap-3">
               <AssessmentStatus result={round.assessment} />
               <span className="text-xs text-muted-foreground">
@@ -250,6 +279,13 @@ export function RoundView({ session, onFinishSession }: RoundViewProps) {
             )}
           </section>
 
+          <MistakeReview
+            ayahs={round.ayahs}
+            assessment={round.assessment}
+            review={round.review}
+            onChange={(review) => reviewRound(round.index, review)}
+          />
+
           <section className="rounded-2xl border border-border bg-card p-6 shadow-soft" aria-labelledby="rate-title">
             <h2 id="rate-title" className="font-display text-2xl font-semibold text-primary-deep">
               {t.exam.rateTitle}
@@ -282,11 +318,16 @@ export function RoundView({ session, onFinishSession }: RoundViewProps) {
             </div>
             <div className="mt-6 flex flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-end">
               {!round.selfAssessment && <p className="text-xs text-muted-foreground">{t.exam.rateRequired}</p>}
+              {reviewPending && (
+                <p lang="ar" dir="rtl" className="text-xs text-muted-foreground">
+                  {ar.review.required}
+                </p>
+              )}
               <Button
                 type="button"
                 variant="hero"
                 size="lg"
-                disabled={!round.selfAssessment}
+                disabled={!round.selfAssessment || reviewPending}
                 onClick={() => (isLast ? onFinishSession() : advance())}
               >
                 {isLast ? t.exam.seeResults : t.exam.nextRound} <ArrowRight />
