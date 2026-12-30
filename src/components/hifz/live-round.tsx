@@ -34,6 +34,7 @@ import type { ExpectedAyahUnits, UnitRun, WordRef } from "@/lib/assessment/unit-
 import type { Preset, WordScore } from "@/lib/assessment/word-readout";
 import { beepState, playBeep, primeBeep } from "@/lib/audio/beep";
 import { formatDuration } from "@/lib/format";
+import { ar } from "@/lib/i18n/ar";
 import type { Ayah } from "@/lib/quran/types";
 import { cn } from "@/lib/utils";
 import { LivePassage } from "./live-passage";
@@ -42,6 +43,8 @@ import { QuranLabStatus } from "./quranlab-status";
 interface LiveRoundProps {
   ayahs: Ayah[];
   promptWords: number;
+  /** How many words may be revealed in this round (the level's rule). */
+  maxReveals?: number;
   onStart: () => void;
   onStartFailed: () => void;
   onDone: (assessment: AssessmentResult, recordingMs: number, trace?: unknown) => void;
@@ -118,7 +121,14 @@ const describe = (error: unknown) => {
 };
 
 /** Live correction: words appear as they are recited, each marked as soon as its sounds are confirmed. */
-export function LiveRound({ ayahs, promptWords, onStart, onStartFailed, onDone }: LiveRoundProps) {
+export function LiveRound({
+  ayahs,
+  promptWords,
+  maxReveals = Infinity,
+  onStart,
+  onStartFailed,
+  onDone,
+}: LiveRoundProps) {
   const labState = useSyncExternalStore(quranLab.subscribe, quranLab.snapshot, () => serverState);
   const [phase, setPhase] = useState<"idle" | "starting" | "listening" | "finishing">("idle");
   const [preset, setPreset] = useState<Preset>(LIVE_PRESET);
@@ -126,6 +136,8 @@ export function LiveRound({ ayahs, promptWords, onStart, onStartFailed, onDone }
   const [note, setNote] = useState<string | null>(null);
   const [view, setView] = useState<LiveView | null>(null);
   const [hints, setHints] = useState<HintedWord[]>([]);
+  // Counted over the whole round: starting the recitation again does not give the reveal back.
+  const [revealsUsed, setRevealsUsed] = useState(0);
   const [sound, setSound] = useState<string | null>(null);
   const [speechActive, setSpeechActive] = useState(false);
   const [elapsedMs, setElapsedMs] = useState(0);
@@ -451,6 +463,8 @@ export function LiveRound({ ayahs, promptWords, onStart, onStartFailed, onDone }
           corrections: mapAlignedCorrections(ayahs, evidence),
           method,
           preset: s.preset,
+          ...(judged.wordScores ? { wordScores: judged.wordScores } : {}),
+          ...(model ? { modelVersion: model.version } : {}),
         },
         Date.now() - s.startedAt,
         s.trace.toJSON(),
@@ -470,17 +484,19 @@ export function LiveRound({ ayahs, promptWords, onStart, onStartFailed, onDone }
   };
 
   const revealNext = () => {
+    if (revealsUsed >= maxReveals) return;
     const next = nextHintWord(ayahs, view?.revealedUntil ?? [], promptWords, hints);
     if (!next) return;
     const all = [...hints, next];
     state.current.hints = all;
+    setRevealsUsed((n) => n + 1);
     state.current.trace.addEvent("hint", { ...next });
     setHints(all);
   };
 
-  const canReveal =
-    phase === "listening" &&
-    nextHintWord(ayahs, view?.revealedUntil ?? [], promptWords, hints) !== null;
+  const wordsLeft = nextHintWord(ayahs, view?.revealedUntil ?? [], promptWords, hints) !== null;
+  const revealAllowed = revealsUsed < maxReveals;
+  const canReveal = phase === "listening" && wordsLeft && revealAllowed;
 
   const revealedCount = useMemo(() => {
     if (!view) return 0;
@@ -497,7 +513,7 @@ export function LiveRound({ ayahs, promptWords, onStart, onStartFailed, onDone }
   const allRevealed =
     phase === "listening" &&
     totalRecitableWords > 0 &&
-    !canReveal &&
+    !wordsLeft &&
     (view?.blocked.length ?? 0) === 0 &&
     revealedCount >= totalRecitableWords;
 
@@ -620,7 +636,8 @@ export function LiveRound({ ayahs, promptWords, onStart, onStartFailed, onDone }
             >
               <span className="flex items-center gap-2 font-medium">
                 <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
-                توقفت المتابعة عند كلمة فيها خطأ — أعد قراءتها أو انتقل للكلمة التالية، أو استخدم «كشف الكلمة التالية».
+                توقفت المتابعة عند كلمة فيها خطأ — أعد قراءتها أو انتقل للكلمة التالية
+                {revealAllowed ? "، أو استخدم «كشف الكلمة»." : "."}
               </span>
             </div>
           )}
@@ -742,7 +759,14 @@ export function LiveRound({ ayahs, promptWords, onStart, onStartFailed, onDone }
               disabled={!canReveal}
               className="min-w-0 flex-1 sm:flex-none"
             >
-              <Lightbulb /> كشف الكلمة التالية
+              <Lightbulb />{" "}
+              {maxReveals === 0
+                ? ar.levels.revealForbidden
+                : !revealAllowed
+                  ? ar.levels.revealUsed
+                  : maxReveals === 1
+                    ? ar.levels.revealOnce
+                    : ar.levels.revealNext}
             </Button>
           </div>
         </div>
