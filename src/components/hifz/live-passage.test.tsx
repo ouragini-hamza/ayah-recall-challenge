@@ -105,4 +105,24 @@ describe("LivePassage", () => {
     expect(wordNamed("خَلَقَ")).toBeDefined();
     expect(document.querySelector('[aria-label="كلمة نُطقت خطأ"]')).toBeNull();
   });
+
+  it("auto-centers the active recitation line inside a scrollable Mushaf container", () => {
+    host = document.createElement("div");
+    host.setAttribute("data-mushaf-scroll", "");
+    Object.defineProperty(host, "scrollHeight", { value: 600, configurable: true });
+    Object.defineProperty(host, "clientHeight", { value: 200, configurable: true });
+    Object.defineProperty(host, "scrollTop", { value: 0, writable: true, configurable: true });
+    host.getBoundingClientRect = () =>
+      ({ top: 100, height: 200, left: 0, right: 400, bottom: 300, width: 400, x: 0, y: 100, toJSON: () => ({}) }) as DOMRect;
+    let scrolledTo: ScrollToOptions | undefined;
+    host.scrollTo = ((opts?: ScrollToOptions | number) => {
+      if (typeof opts === "object") scrolledTo = opts;
+    }) as typeof host.scrollTo;
+    document.body.appendChild(host);
+    root = createRoot(host);
+    act(() => {
+      root!.render(<LivePassage ayahs={[ayah]} revealedUntil={[2]} evidence={[]} active />);
+    });
+    expect(scrolledTo).toEqual({ top: expect.any(Number), behavior: "smooth" });
+  });
 });

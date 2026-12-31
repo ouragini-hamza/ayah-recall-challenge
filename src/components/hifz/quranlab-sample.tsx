@@ -32,8 +32,8 @@ export function QuranLabSample() {
   };
 
   return (
-    <aside className="mx-auto mt-6 grid max-w-5xl gap-3 rounded-xl border border-border bg-card p-4 text-sm">
-      <h2 className="font-semibold text-primary-deep">{t.quranlab.sampleTitle}</h2>
+    <aside className="atelier-card mx-auto mt-6 grid max-w-5xl gap-3 p-5 text-sm">
+      <h2 className="font-semibold text-heading">{t.quranlab.sampleTitle}</h2>
       <Button className="w-fit" disabled={running} onClick={() => void runSample()}>
         {running ? t.quranlab.sampleRunning : t.quranlab.sampleButton}
       </Button>

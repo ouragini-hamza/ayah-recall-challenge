@@ -1,4 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { BookOpen, Sparkles } from "lucide-react";
 import { useEffect } from "react";
 
 import { RoundView } from "@/components/hifz/round-view";
@@ -45,13 +46,17 @@ function ExamPage() {
 
   if (!session || session.status !== "in_progress") {
     return (
-      <div className="mx-auto flex max-w-md flex-col items-center px-4 py-24 text-center">
-        <StarMark className="size-12 text-gold" />
-        <h1 className="mt-4 font-display text-3xl font-semibold text-primary-deep">{t.exam.noSession}</h1>
-        <p className="mt-2 text-muted-foreground">{t.exam.noSessionBody}</p>
-        <Button asChild variant="hero" className="mt-6">
-          <Link to="/">{t.exam.goSetup}</Link>
-        </Button>
+      <div className="mx-auto max-w-md px-4 py-20">
+        <div className="atelier-card flex flex-col items-center p-8 text-center">
+          <span className="flex size-14 items-center justify-center rounded-2xl border border-gold/30 bg-gold-soft/75 text-gold">
+            <StarMark className="size-8" />
+          </span>
+          <h1 className="mt-5 font-display text-3xl font-bold text-heading">{t.exam.noSession}</h1>
+          <p className="mt-2 text-sm text-muted-foreground">{t.exam.noSessionBody}</p>
+          <Button asChild variant="hero" size="lg" className="mt-6">
+            <Link to="/">{t.exam.goSetup}</Link>
+          </Button>
+        </div>
       </div>
     );
   }
@@ -67,34 +72,49 @@ function ExamPage() {
   };
 
   return (
-    <div className="mx-auto max-w-3xl px-4 pb-16 pt-8 sm:px-6">
-      <div className="mb-6 grid gap-3">
-        <div className="flex flex-wrap items-end justify-between gap-2">
-          <div>
-            <p className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">{session.rangeLabel}</p>
-            <h1 className="font-display text-3xl font-semibold text-primary-deep">
-              {t.common.round} {session.currentIndex + 1}{" "}
-              <span className="text-muted-foreground">
-                {t.common.of} {total}
-              </span>
-            </h1>
+    <div className="mx-auto max-w-7xl px-4 pb-16 pt-5 sm:px-6 lg:px-8">
+      <div className="atelier-card mb-5 flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <h1 className="font-display text-2xl font-bold text-heading sm:text-3xl">
+            {t.common.round} {session.currentIndex + 1}{" "}
+            <span className="font-normal text-muted-foreground">
+              {t.common.of} {total}
+            </span>
+          </h1>
+          <span className="hidden h-4 w-px bg-border sm:inline-block" aria-hidden="true" />
+          <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+            <BookOpen className="size-3.5 text-gold" aria-hidden="true" />
+            {session.rangeLabel}
+          </p>
+        </div>
+
+        <div className="flex flex-1 items-center justify-between gap-4 sm:max-w-md sm:justify-end">
+          <div className="flex flex-1 items-center gap-2.5 sm:max-w-48">
+            <Progress
+              value={(done / total) * 100}
+              aria-label={`${done} of ${total} rounds completed`}
+              className="h-2 flex-1"
+            />
+            <span className="text-xs font-semibold tabular-nums text-muted-foreground">
+              {done}/{total}
+            </span>
           </div>
-          <p className="rounded-full bg-secondary px-3 py-1 text-sm font-medium text-secondary-foreground">
+          <p className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-gold/30 bg-gold-soft/75 px-3 py-1 text-xs font-semibold text-gold-foreground">
+            <Sparkles className="size-3.5 text-gold" aria-hidden="true" />
             {format(t.exam.target, {
               count: ayahsPerRound,
               unit: ayahsPerRound === 1 ? t.common.ayah : t.common.ayahs,
             })}
           </p>
         </div>
-        <Progress value={(done / total) * 100} aria-label={`${done} of ${total} rounds completed`} className="h-1.5" />
       </div>
 
       <RoundView key={session.currentIndex} session={session} onFinishSession={finishSession} />
 
-      <div className="mt-10 flex justify-center">
+      <div className="mt-8 flex justify-center">
         <AlertDialog>
           <AlertDialogTrigger asChild>
-            <Button variant="link" className="text-muted-foreground">
+            <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-destructive">
               {t.exam.endSession}
             </Button>
           </AlertDialogTrigger>

@@ -56,7 +56,7 @@ export function CorrectionPassage({
   const t = useStrings();
   const safeReport = validateCorrections(ayahs, report);
   return (
-    <div className={cn("grid gap-4", className)}>
+    <div className={cn("grid gap-5", className)}>
       {ayahs.map((ayah, index) => {
         const correction = safeReport.ayahs[index];
         const issues = correction?.issues ?? [];
@@ -80,25 +80,25 @@ export function CorrectionPassage({
           );
         });
         return (
-          <div key={ayah.key}>
-            <p lang="ar" dir="rtl" className="quran-text text-2xl text-foreground sm:text-3xl">
+          <div key={ayah.key} className="grid gap-1.5">
+            <p lang="ar" dir="rtl" className="quran-text text-2xl text-heading sm:text-3xl">
               {parts}
               {ayah.text.slice(cursor)}
               <span
-                className="mx-1.5 inline-block whitespace-nowrap text-[0.8em] text-gold"
+                className="mx-1.5 inline-block whitespace-nowrap text-[0.82em] text-gold"
                 aria-label={format(t.correction.ayahMarker, { number: ayah.ayahNumber })}
               >
                 ﴿{toArabicNumerals(ayah.ayahNumber)}﴾
               </span>
             </p>
             {correction?.state === "correct" && (
-              <p className="flex items-center justify-end gap-1 text-xs text-success">
+              <p className="inline-flex items-center justify-end gap-1.5 text-xs font-medium text-success">
                 <Check className="size-3.5" aria-hidden />
                 {t.correction.correct}
               </p>
             )}
             {correction?.state === "needs_review" && (
-              <p className="flex items-center justify-end gap-1 text-xs text-muted-foreground">
+              <p className="inline-flex items-center justify-end gap-1.5 text-xs font-medium text-muted-foreground">
                 <CircleHelp className="size-3.5" aria-hidden />
                 {t.correction.needsReview}
               </p>
@@ -109,10 +109,10 @@ export function CorrectionPassage({
       {safeReport.ayahs.some((ayah) => ayah.issues.length > 0) && (
         <ul
           aria-label={t.correction.legend}
-          className="flex flex-wrap gap-x-4 gap-y-2 border-t border-border pt-3 text-xs"
+          className="flex flex-wrap gap-x-4 gap-y-2 border-t border-border/60 pt-3.5 text-xs text-muted-foreground"
         >
-          <li className="flex items-center gap-1.5">
-            <span className={cn("rounded-sm p-1", WRONG)}>
+          <li className="flex items-center gap-2">
+            <span className={cn("rounded-md p-1", WRONG)}>
               <X className="size-3" aria-hidden />
             </span>
             {t.correction.mistake}

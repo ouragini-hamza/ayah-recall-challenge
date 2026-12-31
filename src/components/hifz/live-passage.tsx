@@ -2,9 +2,9 @@ import { useEffect, useRef } from "react";
 
 import { normalizeWord } from "@/lib/assessment/arabic";
 import { sourceWords, type AlignedAyahEvidence } from "@/lib/assessment/corrections";
-import type { Ayah } from "@/lib/quran/types";
 import type { HintedWord } from "@/lib/assessment/hints";
 import type { WordRef } from "@/lib/assessment/unit-diff";
+import type { Ayah } from "@/lib/quran/types";
 import { cn } from "@/lib/utils";
 import { IssuePopover } from "./issue-popover";
 
@@ -14,7 +14,7 @@ const arabicNumber = (n: number) => String(n).replace(/\d/g, (d) => DIGITS[Numbe
 /** Every mistake looks the same: the word is red. */
 const WRONG = "bg-destructive-soft text-destructive";
 /** The word being read again right now: light brown, not judged again. A word already marked wrong stays red. */
-const REREAD = "bg-[#a47c52]/10 text-[#a47c52]";
+const REREAD = "bg-[#a47c52]/12 text-[#a47c52]";
 /** A word to review (the model did not hear it well, or is not sure): grey, neither right nor wrong, not a mistake. */
 const UNHEARD = "bg-muted text-muted-foreground";
 
@@ -54,7 +54,19 @@ export function LivePassage({
   const progressSignature = `${revealedUntil.join(",")}|${blocked.length}|${hinted.length}|${active ? 1 : 0}`;
 
   useEffect(() => {
-    activeEdgeRef.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+    const el = activeEdgeRef.current;
+    if (!el) return;
+    // Keep the currently recited line centered in the Mushaf scroll viewport so the reader never has to scroll manually.
+    const container = el.closest("[data-mushaf-scroll]") as HTMLElement | null;
+    if (container && container.scrollHeight > container.clientHeight && typeof container.scrollTo === "function") {
+      const elRect = el.getBoundingClientRect();
+      const cRect = container.getBoundingClientRect();
+      const targetTop =
+        container.scrollTop + (elRect.top - cRect.top) - cRect.height / 2 + elRect.height / 2;
+      container.scrollTo({ top: Math.max(0, targetTop), behavior: "smooth" });
+      return;
+    }
+    el.scrollIntoView?.({ block: "center", behavior: "smooth" });
   }, [progressSignature]);
 
   const showCursor = active && !completed && blocked.length === 0;
@@ -74,7 +86,7 @@ export function LivePassage({
   }
 
   return (
-    <p lang="ar" dir="rtl" className="quran-text text-3xl leading-[2.6] sm:text-4xl">
+    <p lang="ar" dir="rtl" className="quran-text text-3xl leading-[2.7] sm:text-4xl">
       {ayahs.map((ayah, ayahIndex) => {
         const tokens = sourceWords(ayah.text);
         const until = revealedUntil[ayahIndex] ?? 0;
@@ -96,7 +108,7 @@ export function LivePassage({
                     ref={isFirstBlocked ? activeEdgeRef : undefined}
                     role="img"
                     aria-label="كلمة نُطقت خطأ"
-                    className="mx-1 inline-block h-[1em] animate-pulse border-b-4 border-destructive align-baseline"
+                    className="mx-1.5 inline-block h-[1em] animate-pulse rounded-t-sm border-b-4 border-destructive bg-destructive-soft/50 align-baseline"
                     style={{ width: `${Math.max(1.6, [...token.text].length * 0.32)}em` }}
                   />
                 );
@@ -113,14 +125,14 @@ export function LivePassage({
                   title={isHint ? "كلمة كشفتَها بزرّ المساعدة" : undefined}
                   tabIndex={issue ? 0 : undefined}
                   className={cn(
-                    "rounded-md px-1 transition-colors",
+                    "rounded-lg px-1.5 py-0.5 transition-colors",
                     // A mistake stays red, also while it is read again; only a word without one turns brown.
                     index >= until
                       ? "text-muted-foreground"
                       : issue
                         ? issue.reviewNeeded
                           ? UNHEARD
-                          : WRONG
+                          : cn(WRONG, "cursor-pointer hover:brightness-95")
                         : rereadKeys.has(`${ayahIndex}:${index}`)
                           ? REREAD
                           : "text-success",
@@ -144,13 +156,13 @@ export function LivePassage({
               );
             })}
             {until > lastReal && lastReal >= 0 && (
-              <span className="text-gold">﴿{arabicNumber(ayah.ayahNumber)}﴾ </span>
+              <span className="mx-1 text-[0.82em] text-gold">﴿{arabicNumber(ayah.ayahNumber)}﴾ </span>
             )}
             {showCursor && ayahIndex === cursorAyah && (
               <span
                 ref={activeEdgeRef}
                 aria-hidden="true"
-                className="mx-1 inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 align-middle"
+                className="mx-1.5 inline-flex items-center gap-1 rounded-full border border-primary/25 bg-primary/10 px-3 py-1.5 align-middle shadow-xs"
               >
                 <span className="size-1.5 animate-pulse rounded-full bg-primary" />
                 <span className="size-1.5 animate-pulse rounded-full bg-primary [animation-delay:150ms]" />

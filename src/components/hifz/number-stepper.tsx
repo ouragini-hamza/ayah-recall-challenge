@@ -16,12 +16,12 @@ interface NumberStepperProps {
 export function NumberStepper({ id, value, min, max, onChange, label, describedBy }: NumberStepperProps) {
   const safe = Number.isFinite(value) ? value : min;
   return (
-    <div className="flex items-center gap-2">
+    <div className="inline-flex w-fit items-center gap-1.5 rounded-2xl border border-border/80 bg-background/70 p-1.5 shadow-inner">
       <Button
         type="button"
-        variant="outline"
+        variant="ghost"
         size="icon"
-        className="h-11 w-11 rounded-full"
+        className="size-9 rounded-xl bg-card shadow-sm hover:bg-accent"
         onClick={() => onChange(Math.max(min, safe - 1))}
         disabled={safe <= min}
         aria-label={`Decrease ${label}`}
@@ -37,13 +37,13 @@ export function NumberStepper({ id, value, min, max, onChange, label, describedB
         value={Number.isFinite(value) ? value : ""}
         aria-describedby={describedBy}
         onChange={(e) => onChange(e.target.value === "" ? NaN : Number(e.target.value))}
-        className="h-11 w-20 text-center font-display text-2xl font-semibold tabular-nums"
+        className="h-9 w-16 border-0 bg-transparent px-1 text-center font-display text-2xl font-bold tabular-nums text-heading shadow-none focus-visible:bg-transparent focus-visible:ring-0"
       />
       <Button
         type="button"
-        variant="outline"
+        variant="ghost"
         size="icon"
-        className="h-11 w-11 rounded-full"
+        className="size-9 rounded-xl bg-card shadow-sm hover:bg-accent"
         onClick={() => onChange(Math.min(max, safe + 1))}
         disabled={safe >= max}
         aria-label={`Increase ${label}`}

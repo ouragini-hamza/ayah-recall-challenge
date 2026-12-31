@@ -73,18 +73,22 @@ export function MistakeReview({
     <ReviewContext.Provider value={lookup}>
       {children}
       {mistakes.length > 0 && (
-        <div lang="ar" dir="rtl" className="mt-4 border-t border-border pt-3 text-sm">
-          <p role="status" className="font-medium">
-            <span className="text-destructive">
+        <div
+          lang="ar"
+          dir="rtl"
+          className="mt-5 rounded-2xl border border-border/75 bg-background/65 p-4 text-sm"
+        >
+          <p role="status" className="flex flex-wrap items-center gap-2 font-semibold">
+            <span className="rounded-full bg-destructive-soft px-3 py-0.5 text-xs text-destructive">
               {format(ar.review.count, { count: mistakes.length - removed })}
             </span>
             {removed > 0 && (
-              <span className="ms-4 text-success">
+              <span className="rounded-full bg-success-soft px-3 py-0.5 text-xs text-success">
                 {format(ar.review.removedCount, { count: removed })}
               </span>
             )}
           </p>
-          <p className="mt-1 text-muted-foreground">{ar.review.hint}</p>
+          <p className="mt-2 text-xs text-muted-foreground">{ar.review.hint}</p>
         </div>
       )}
     </ReviewContext.Provider>

@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { format as formatDate } from "date-fns";
-import { ChevronRight, Trash2 } from "lucide-react";
+import { Calendar, ChevronRight, Clock, History, Trash2 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 
 import { SelfAssessmentBadge } from "@/components/hifz/assessment-status";
@@ -66,10 +66,16 @@ function HistoryPage() {
   }, []);
 
   return (
-    <div className="mx-auto max-w-3xl px-4 pb-16 pt-10 sm:px-6">
-      <header className="mb-8 flex flex-wrap items-end justify-between gap-4">
+    <div className="mx-auto max-w-3xl px-4 pb-20 pt-8 sm:px-6 sm:pt-10">
+      <header className="animate-rise mb-8 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-4xl font-semibold text-primary-deep sm:text-5xl">{t.history.title}</h1>
+          <div className="inline-flex items-center gap-2 rounded-full border border-gold/30 bg-gold-soft/75 px-3 py-1 text-xs font-medium text-gold-foreground">
+            <History className="size-3.5 text-gold" aria-hidden="true" />
+            <span>{t.nav.history}</span>
+          </div>
+          <h1 className="mt-3 font-display text-4xl font-bold tracking-tight text-heading sm:text-5xl">
+            {t.history.title}
+          </h1>
           <p className="mt-2 text-sm text-muted-foreground">{t.history.body}</p>
         </div>
         {sessions && sessions.length > 0 && (
@@ -81,7 +87,7 @@ function HistoryPage() {
               setSessions([]);
             }}
             trigger={
-              <Button variant="outline" size="sm">
+              <Button variant="outline" size="sm" className="hover:border-destructive/40 hover:text-destructive">
                 <Trash2 /> {t.history.clear}
               </Button>
             }
@@ -93,15 +99,17 @@ function HistoryPage() {
 
       {sessions === null ? (
         <div className="grid gap-3">
-          <Skeleton className="h-24 rounded-2xl" />
-          <Skeleton className="h-24 rounded-2xl" />
+          <Skeleton className="h-28 rounded-2xl" />
+          <Skeleton className="h-28 rounded-2xl" />
         </div>
       ) : sessions.length === 0 ? (
-        <div className="flex flex-col items-center rounded-2xl border border-dashed border-border bg-card px-6 py-16 text-center">
-          <StarMark className="size-10 text-gold" />
-          <p className="mt-4 font-display text-2xl text-primary-deep">{t.history.empty}</p>
-          <p className="mt-1 text-sm text-muted-foreground">{t.history.emptyBody}</p>
-          <Button asChild variant="hero" className="mt-6">
+        <div className="atelier-card flex flex-col items-center border-dashed px-6 py-16 text-center">
+          <span className="flex size-14 items-center justify-center rounded-2xl border border-gold/30 bg-gold-soft/75 text-gold">
+            <StarMark className="size-8" />
+          </span>
+          <p className="mt-5 font-display text-2xl font-bold text-heading">{t.history.empty}</p>
+          <p className="mt-1.5 text-sm text-muted-foreground">{t.history.emptyBody}</p>
+          <Button asChild variant="hero" size="lg" className="mt-6">
             <Link to="/">{t.exam.goSetup}</Link>
           </Button>
         </div>
@@ -111,34 +119,49 @@ function HistoryPage() {
             const counts: Record<SelfAssessment, number> = { correct: 0, minor: 0, revise: 0 };
             s.rounds.forEach((r) => r.selfAssessment && (counts[r.selfAssessment] += 1));
             return (
-              <li key={s.id} className="flex items-stretch gap-2 rounded-2xl border border-border bg-card shadow-soft">
+              <li
+                key={s.id}
+                className="atelier-card group flex items-stretch gap-2 overflow-hidden transition-all hover:border-primary/40 hover:shadow-elevated"
+              >
                 <Link
                   to="/history/$sessionId"
                   params={{ sessionId: s.id }}
-                  className="flex flex-1 items-center gap-4 rounded-2xl p-4 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-5"
+                  className="flex flex-1 items-center gap-4 p-4 transition-colors hover:bg-muted/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-5"
                 >
                   <div className="flex-1">
-                    <p className="font-display text-xl font-semibold text-primary-deep">{s.rangeLabel}</p>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      {formatDate(s.startedAt, "PPp")} · {s.rounds.length} {t.common.round.toLowerCase()}s ×{" "}
-                      {s.settings.ayahsPerRound} {t.common.ayahs} ·{" "}
-                      {formatDuration((s.finishedAt ?? s.startedAt) - s.startedAt)}
+                    <p className="font-display text-2xl font-bold text-heading transition-colors group-hover:text-primary">
+                      {s.rangeLabel}
                     </p>
-                    <div className="mt-2 flex flex-wrap gap-1.5">
+                    <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                      <span className="inline-flex items-center gap-1">
+                        <Calendar className="size-3.5 text-gold" aria-hidden="true" />
+                        {formatDate(s.startedAt, "PPp")}
+                      </span>
+                      <span>
+                        {s.rounds.length} {t.common.round.toLowerCase()}s × {s.settings.ayahsPerRound} {t.common.ayahs}
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <Clock className="size-3.5 text-gold" aria-hidden="true" />
+                        {formatDuration((s.finishedAt ?? s.startedAt) - s.startedAt)}
+                      </span>
+                    </p>
+                    <div className="mt-3 flex flex-wrap gap-2">
                       {(Object.keys(counts) as SelfAssessment[])
                         .filter((k) => counts[k] > 0)
                         .map((k) => (
-                          <span key={k} className="inline-flex items-center gap-1">
+                          <span key={k} className="inline-flex items-center gap-1.5">
                             <SelfAssessmentBadge value={k} />
-                            <span className="text-xs tabular-nums text-muted-foreground">×{counts[k]}</span>
+                            <span className="text-xs font-semibold tabular-nums text-muted-foreground">
+                              ×{counts[k]}
+                            </span>
                           </span>
                         ))}
                     </div>
                   </div>
-                  <ChevronRight className="size-5 text-muted-foreground" aria-hidden="true" />
+                  <ChevronRight className="size-5 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" aria-hidden="true" />
                   <span className="sr-only">{t.history.view}</span>
                 </Link>
-                <div className="flex items-center pe-3">
+                <div className="flex items-center border-s border-border/60 px-2.5">
                   <ConfirmDelete
                     title={t.history.deleteConfirmTitle}
                     body={t.history.deleteConfirmBody}
@@ -147,7 +170,12 @@ function HistoryPage() {
                       setSessions(loadHistory());
                     }}
                     trigger={
-                      <Button variant="ghost" size="icon" aria-label={`${t.common.delete} ${s.rangeLabel}`}>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="text-muted-foreground hover:bg-destructive-soft hover:text-destructive"
+                        aria-label={`${t.common.delete} ${s.rangeLabel}`}
+                      >
                         <Trash2 />
                       </Button>
                     }

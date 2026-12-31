@@ -1,4 +1,4 @@
-import { Eye, Mic } from "lucide-react";
+import { BookOpen, CheckCircle2, Clock, Eye, Mic } from "lucide-react";
 
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { formatDuration, passageReference } from "@/lib/format";
@@ -27,46 +27,60 @@ export function SessionReport({ session }: { session: ExamSession }) {
   });
 
   const stats = [
-    { label: t.results.rounds, value: `${rounds.length} / ${session.settings.rounds}` },
-    { label: t.results.totalAyahs, value: String(totalAyahs) },
-    { label: t.results.duration, value: formatDuration(duration) },
+    { label: t.results.rounds, value: `${rounds.length} / ${session.settings.rounds}`, icon: CheckCircle2 },
+    { label: t.results.totalAyahs, value: String(totalAyahs), icon: BookOpen },
+    { label: t.results.duration, value: formatDuration(duration), icon: Clock },
   ];
 
   return (
     <div className="grid gap-6">
-      <dl className="grid grid-cols-3 gap-3">
-        {stats.map((s) => (
-          <div key={s.label} className="rounded-2xl border border-border bg-card p-4 shadow-soft sm:p-5">
-            <dt className="text-xs text-muted-foreground sm:text-sm">{s.label}</dt>
-            <dd className="mt-1 font-display text-3xl font-semibold tabular-nums text-primary-deep sm:text-4xl">{s.value}</dd>
+      <dl className="grid gap-3 sm:grid-cols-3">
+        {stats.map(({ label, value, icon: Icon }) => (
+          <div key={label} className="atelier-card p-5">
+            <dt className="flex items-center justify-between gap-2 text-xs font-medium text-muted-foreground sm:text-sm">
+              <span>{label}</span>
+              <Icon className="size-4 text-gold" aria-hidden="true" />
+            </dt>
+            <dd className="mt-2 font-display text-3xl font-bold tabular-nums text-heading sm:text-4xl">
+              {value}
+            </dd>
           </div>
         ))}
       </dl>
 
-      <section className="rounded-2xl border border-border bg-card p-5 shadow-soft sm:p-6" aria-labelledby="breakdown-title">
-        <h2 id="breakdown-title" className="font-display text-xl font-semibold text-primary-deep">
+      <section className="atelier-card p-5 sm:p-6" aria-labelledby="breakdown-title">
+        <h2 id="breakdown-title" className="font-display text-2xl font-bold text-heading">
           {t.results.breakdown}
         </h2>
-        <div className="mt-4 flex h-3 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+        <div className="mt-4 flex h-3.5 gap-0.5 overflow-hidden rounded-full bg-muted p-0.5" aria-hidden="true">
           {(Object.keys(counts) as SelfAssessment[]).map((k) =>
             counts[k] > 0 ? (
-              <div key={k} className={BAR[k]} style={{ width: `${(counts[k] / Math.max(1, rounds.length)) * 100}%` }} />
+              <div
+                key={k}
+                className={cn("rounded-full transition-all", BAR[k])}
+                style={{ width: `${(counts[k] / Math.max(1, rounds.length)) * 100}%` }}
+              />
             ) : null,
           )}
         </div>
-        <ul className="mt-4 grid grid-cols-3 gap-2 text-sm">
+        <ul className="mt-4 grid gap-2 text-sm sm:grid-cols-3">
           {(Object.keys(counts) as SelfAssessment[]).map((k) => (
-            <li key={k} className="flex items-center gap-2">
-              <span className={cn("size-2.5 rounded-full", BAR[k])} aria-hidden="true" />
-              <span className="text-muted-foreground">{t.assessment[k]}</span>
-              <span className="font-semibold tabular-nums">{counts[k]}</span>
+            <li
+              key={k}
+              className="flex items-center justify-between gap-2 rounded-xl border border-border/60 bg-background/50 px-3 py-2"
+            >
+              <span className="flex items-center gap-2">
+                <span className={cn("size-2.5 rounded-full", BAR[k])} aria-hidden="true" />
+                <span className="text-muted-foreground">{t.assessment[k]}</span>
+              </span>
+              <span className="font-display text-lg font-bold tabular-nums text-heading">{counts[k]}</span>
             </li>
           ))}
         </ul>
       </section>
 
       <section aria-labelledby="review-title">
-        <h2 id="review-title" className="mb-3 font-display text-2xl font-semibold text-primary-deep">
+        <h2 id="review-title" className="mb-3 font-display text-2xl font-bold text-heading">
           {t.results.review}
         </h2>
         <Accordion type="multiple" className="grid gap-3">
@@ -74,27 +88,32 @@ export function SessionReport({ session }: { session: ExamSession }) {
             <AccordionItem
               key={r.index}
               value={String(r.index)}
-              className="rounded-2xl border border-border bg-card px-5 shadow-soft last:border-b"
+              className="atelier-card overflow-hidden px-5 last:border-b"
             >
               <AccordionTrigger className="gap-3 py-4 hover:no-underline">
-                <span className="flex flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-start">
-                  <span className="font-display text-lg font-semibold">
+                <span className="flex flex-1 flex-wrap items-center gap-x-3 gap-y-1.5 text-start">
+                  <span className="rounded-lg bg-secondary px-2.5 py-0.5 font-display text-base font-bold text-secondary-foreground">
                     {t.common.round} {r.index + 1}
                   </span>
-                  <span className="text-sm text-muted-foreground">{passageReference(r.ayahs)}</span>
+                  <span className="text-sm font-medium text-heading">{passageReference(r.ayahs)}</span>
                   <SelfAssessmentBadge value={r.selfAssessment} />
                 </span>
               </AccordionTrigger>
-              <AccordionContent className="pb-5">
-                <PassageText ayahs={r.ayahs} corrections={
-                    r.assessment?.status === "completed" && r.assessment.corrections
-                      ? reviewedCorrections(r.assessment.corrections, r.review)
-                      : undefined
-                  } />
+              <AccordionContent className="border-t border-border/60 pb-5 pt-4">
+                <div className="rounded-2xl border border-gold/25 bg-mushaf p-4 sm:p-6">
+                  <PassageText
+                    ayahs={r.ayahs}
+                    corrections={
+                      r.assessment?.status === "completed" && r.assessment.corrections
+                        ? reviewedCorrections(r.assessment.corrections, r.review)
+                        : undefined
+                    }
+                  />
+                </div>
                 <div className="mt-4 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                   <AssessmentStatus result={r.assessment} />
                   {r.review?.confirmedAt != null && (
-                    <span lang="ar" dir="rtl">
+                    <span lang="ar" dir="rtl" className="rounded-full bg-muted px-2.5 py-0.5">
                       {format(ar.review.confirmedCount, {
                         count: detectedMistakes(r.ayahs, r.assessment, r.review).filter(
                           (m) => m.verdict === "mistake",
@@ -103,13 +122,13 @@ export function SessionReport({ session }: { session: ExamSession }) {
                     </span>
                   )}
                   {r.hadRecording && (
-                    <span className="inline-flex items-center gap-1">
-                      <Mic className="size-3.5" aria-hidden="true" /> {t.results.recorded} · {formatDuration(r.recordingMs)}
+                    <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-0.5">
+                      <Mic className="size-3.5 text-primary" aria-hidden="true" /> {t.results.recorded} · {formatDuration(r.recordingMs)}
                     </span>
                   )}
                   {r.hintUsed && (
-                    <span className="inline-flex items-center gap-1">
-                      <Eye className="size-3.5" aria-hidden="true" /> {t.results.hintUsed}
+                    <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-0.5">
+                      <Eye className="size-3.5 text-gold" aria-hidden="true" /> {t.results.hintUsed}
                     </span>
                   )}
                 </div>

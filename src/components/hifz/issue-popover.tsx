@@ -6,6 +6,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import type { IssueDetail } from "@/lib/assessment/corrections";
 import { useStrings } from "@/lib/i18n";
 import { ar } from "@/lib/i18n/ar";
+import { cn } from "@/lib/utils";
 import type { WordReview } from "./mistake-review";
 
 /** The word with the letters that were not said as expected in green, keeping each letter with its marks. */
@@ -106,32 +107,39 @@ export function IssuePopover({
         onPointerLeave={scheduleClose}
         onFocusCapture={cancelClose}
       >
-        <div className="flex items-start justify-between gap-2">
-          <p className="flex items-center gap-2 font-medium">
-            <Icon className="size-4 shrink-0" aria-hidden />
+        <div className="flex items-center justify-between gap-2">
+          <p
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold",
+              uncertain
+                ? "bg-muted text-muted-foreground"
+                : "bg-destructive-soft text-destructive",
+            )}
+          >
+            <Icon className="size-3.5 shrink-0" aria-hidden />
             {uncertain ? t.correction.needsReview : t.correction.mistake}
           </p>
           <Button
             variant="ghost"
             size="icon"
-            className="size-6 shrink-0"
+            className="size-7 shrink-0 rounded-lg"
             aria-label={t.correction.close}
             onClick={() => setOpen(false)}
           >
-            <X />
+            <X className="size-3.5" />
           </Button>
         </div>
         {detail && (
-          <dl className="mt-2 divide-y divide-border rounded-lg border border-border">
-            <div className="flex items-start justify-between gap-4 px-3 py-2">
-              <dt className="pt-1.5 text-xs text-muted-foreground">{t.correction.expected}</dt>
-              <dd lang="ar" dir="rtl" className="quran-text text-xl">
+          <dl className="mt-3 divide-y divide-border/70 overflow-hidden rounded-xl border border-border/80 bg-muted/25">
+            <div className="flex items-center justify-between gap-4 px-3.5 py-2">
+              <dt className="text-xs font-medium text-muted-foreground">{t.correction.expected}</dt>
+              <dd lang="ar" dir="rtl" className="quran-text text-xl text-heading">
                 <ExpectedWord detail={detail} />
               </dd>
             </div>
-            <div className="flex items-start justify-between gap-4 px-3 py-2">
-              <dt className="pt-1.5 text-xs text-muted-foreground">{t.correction.recited}</dt>
-              <dd lang="ar" dir="rtl" className="quran-text text-xl">
+            <div className="flex items-center justify-between gap-4 px-3.5 py-2">
+              <dt className="text-xs font-medium text-muted-foreground">{t.correction.recited}</dt>
+              <dd lang="ar" dir="rtl" className="quran-text text-xl text-heading">
                 {detail.heard ? (
                   detail.heard.map((part, k) => (
                     <span key={k} className={part.wrong ? "text-destructive" : undefined}>
@@ -139,7 +147,7 @@ export function IssuePopover({
                     </span>
                   ))
                 ) : (
-                  <span className="font-sans text-sm text-muted-foreground">
+                  <span className="font-sans text-xs text-muted-foreground">
                     {t.correction.notSaid}
                   </span>
                 )}
@@ -147,7 +155,7 @@ export function IssuePopover({
             </div>
           </dl>
         )}
-        <p id={explanationId} lang="ar" dir="rtl" className="mt-2 text-muted-foreground">
+        <p id={explanationId} lang="ar" dir="rtl" className="mt-3 text-sm leading-relaxed text-muted-foreground">
           {explanation}
         </p>
         {review &&
@@ -155,7 +163,7 @@ export function IssuePopover({
             <div
               dir="rtl"
               lang="ar"
-              className="mt-3 grid grid-cols-2 gap-2 border-t border-border pt-3"
+              className="mt-3.5 grid grid-cols-2 gap-2 border-t border-border/70 pt-3"
             >
               <Button
                 type="button"
@@ -177,7 +185,7 @@ export function IssuePopover({
               </Button>
             </div>
           ) : (
-            <p dir="rtl" lang="ar" className="mt-3 border-t border-border pt-3 text-xs">
+            <p dir="rtl" lang="ar" className="mt-3 border-t border-border/70 pt-3 text-xs text-muted-foreground">
               {ar.review.revealed}
             </p>
           ))}

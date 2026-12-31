@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { format as formatDate } from "date-fns";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Calendar } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { SessionReport } from "@/components/hifz/session-report";
@@ -35,8 +35,8 @@ function HistoryDetailPage() {
   }, [sessionId]);
 
   return (
-    <div className="mx-auto max-w-3xl px-4 pb-16 pt-8 sm:px-6">
-      <Button asChild variant="ghost" size="sm" className="mb-4 -ms-2">
+    <div className="mx-auto max-w-3xl px-4 pb-20 pt-8 sm:px-6 sm:pt-10">
+      <Button asChild variant="outline" size="sm" className="mb-6 rounded-full">
         <Link to="/history">
           <ArrowLeft /> {t.nav.history}
         </Link>
@@ -44,14 +44,17 @@ function HistoryDetailPage() {
       {session === undefined ? (
         <Skeleton className="h-64 rounded-2xl" />
       ) : session === null ? (
-        <p className="rounded-2xl border border-border bg-card p-8 text-center text-muted-foreground">{t.history.notFound}</p>
+        <div className="atelier-card p-10 text-center text-muted-foreground">{t.history.notFound}</div>
       ) : (
         <>
-          <header className="mb-8">
-            <p className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">
+          <header className="animate-rise mb-8 rounded-3xl border border-gold/25 bg-card/85 p-6 shadow-soft sm:p-8">
+            <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+              <Calendar className="size-3.5 text-gold" aria-hidden="true" />
               {formatDate(session.startedAt, "PPPp")}
             </p>
-            <h1 className="font-display text-4xl font-semibold text-primary-deep">{session.rangeLabel}</h1>
+            <h1 className="mt-2 font-display text-4xl font-bold tracking-tight text-heading sm:text-5xl">
+              {session.rangeLabel}
+            </h1>
           </header>
           <SessionReport session={session} />
         </>

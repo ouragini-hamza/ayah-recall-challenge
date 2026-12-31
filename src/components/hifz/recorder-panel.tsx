@@ -1,4 +1,4 @@
-import { Mic, Pause, Play, RotateCcw, Square } from "lucide-react";
+import { Lock, Mic, Pause, Play, RotateCcw, Square } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import type { useRecorder } from "@/hooks/use-recorder";
@@ -24,9 +24,9 @@ export function RecorderPanel({ recorder, locked }: { recorder: Recorder; locked
       : null;
 
   return (
-    <div className="rounded-2xl border border-border bg-card p-5 shadow-soft sm:p-6">
+    <div className="atelier-card p-5 sm:p-7">
       <div className="flex flex-col items-center gap-5 sm:flex-row sm:justify-between">
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-5">
           {!active ? (
             <Button
               type="button"
@@ -51,11 +51,13 @@ export function RecorderPanel({ recorder, locked }: { recorder: Recorder; locked
             </Button>
           )}
           <div>
-            <p className="flex items-center gap-2 text-sm font-medium" aria-live="polite">
-              {status === "recording" && <span className="size-2 rounded-full bg-recording animate-pulse" aria-hidden="true" />}
+            <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground" aria-live="polite">
+              {status === "recording" && (
+                <span className="size-2.5 animate-pulse rounded-full bg-recording" aria-hidden="true" />
+              )}
               {statusLabel}
             </p>
-            <p className="font-display text-4xl tabular-nums text-primary-deep" aria-label="Recording time">
+            <p className="mt-0.5 font-display text-4xl font-bold tabular-nums text-heading sm:text-5xl" aria-label="Recording time">
               {formatDuration(elapsedMs)}
             </p>
           </div>
@@ -64,6 +66,7 @@ export function RecorderPanel({ recorder, locked }: { recorder: Recorder; locked
           <Button
             type="button"
             variant="outline"
+            size="lg"
             onClick={() => (status === "recording" ? recorder.pause() : recorder.resume())}
           >
             {status === "recording" ? <Pause /> : <Play />}
@@ -73,21 +76,26 @@ export function RecorderPanel({ recorder, locked }: { recorder: Recorder; locked
       </div>
 
       {errorText && (
-        <p className="mt-4 rounded-xl bg-destructive-soft p-3 text-sm text-destructive" role="alert">
+        <p className="mt-4 rounded-2xl border border-destructive/25 bg-destructive-soft p-3.5 text-sm text-destructive" role="alert">
           {errorText}
         </p>
       )}
       {!supported && status !== "error" && (
-        <p className="mt-4 rounded-xl bg-muted p-3 text-sm text-muted-foreground">{t.recorder.unsupported}</p>
+        <p className="mt-4 rounded-2xl bg-muted p-3.5 text-sm text-muted-foreground">{t.recorder.unsupported}</p>
       )}
 
       {audioUrl && status === "stopped" && (
-        <div className="mt-5 grid gap-2">
-          <p className="text-sm font-medium">{t.recorder.playback}</p>
+        <div className="mt-5 grid gap-2 rounded-2xl border border-border/70 bg-background/60 p-4">
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            {t.recorder.playback}
+          </p>
           <audio controls src={audioUrl} className="w-full" />
         </div>
       )}
-      <p className="mt-4 text-xs text-muted-foreground">{t.recorder.localOnly}</p>
+      <p className="mt-4 flex items-center gap-1.5 text-xs text-muted-foreground">
+        <Lock className="size-3.5 text-gold" aria-hidden="true" />
+        {t.recorder.localOnly}
+      </p>
     </div>
   );
 }
