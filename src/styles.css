@@ -11,8 +11,8 @@
  */
 
 @theme inline {
-  --font-sans: "Outfit", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Cormorant Garamond", ui-serif, Georgia, serif;
+  --font-sans: "IBM Plex Sans Arabic", "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "IBM Plex Sans Arabic", "Outfit", ui-sans-serif, system-ui, sans-serif;
   --font-quran: "Amiri Quran", "Amiri", "Scheherazade New", serif;
   --font-arabic: "Amiri", "Scheherazade New", serif;
 
@@ -73,23 +73,23 @@
 }
 
 :root {
-  --radius: 0.875rem;
-  --background: oklch(0.975 0.012 85);
-  --foreground: oklch(0.24 0.035 165);
-  --card: oklch(0.992 0.007 85);
-  --card-foreground: oklch(0.24 0.035 165);
-  --popover: oklch(0.992 0.007 85);
-  --popover-foreground: oklch(0.24 0.035 165);
-  --primary: oklch(0.4 0.075 162);
-  --primary-foreground: oklch(0.975 0.015 85);
-  --primary-deep: oklch(0.27 0.05 165);
-  --secondary: oklch(0.94 0.02 140);
+  --radius: 0.625rem;
+  --background: oklch(0.968 0.004 170);
+  --foreground: oklch(0.22 0.025 175);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.22 0.025 175);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.22 0.025 175);
+  --primary: oklch(0.44 0.085 172);
+  --primary-foreground: oklch(0.99 0.004 170);
+  --primary-deep: oklch(0.29 0.055 175);
+  --secondary: oklch(0.95 0.012 172);
   --secondary-foreground: oklch(0.3 0.05 162);
-  --muted: oklch(0.945 0.014 85);
-  --muted-foreground: oklch(0.46 0.03 160);
-  --accent: oklch(0.93 0.03 150);
+  --muted: oklch(0.955 0.006 170);
+  --muted-foreground: oklch(0.48 0.02 175);
+  --accent: oklch(0.945 0.022 172);
   --accent-foreground: oklch(0.27 0.05 165);
-  --gold: oklch(0.72 0.115 78);
+  --gold: oklch(0.68 0.1 80);
   --gold-soft: oklch(0.94 0.04 85);
   --gold-foreground: oklch(0.3 0.06 70);
   --success: oklch(0.48 0.1 155);
@@ -102,9 +102,9 @@
   --recording: oklch(0.58 0.18 28);
   --correction-pronunciation: oklch(0.44 0.09 240);
   --correction-pronunciation-soft: oklch(0.95 0.025 240);
-  --border: oklch(0.88 0.02 95);
-  --input: oklch(0.86 0.022 95);
-  --ring: oklch(0.55 0.09 160);
+  --border: oklch(0.9 0.008 170);
+  --input: oklch(0.87 0.01 170);
+  --ring: oklch(0.55 0.09 172);
   --chart-1: oklch(0.48 0.1 155);
   --chart-2: oklch(0.72 0.115 78);
   --chart-3: oklch(0.55 0.12 40);
@@ -119,17 +119,10 @@
   --sidebar-border: oklch(0.88 0.02 95);
   --sidebar-ring: oklch(0.55 0.09 160);
 
-  --gradient-hero: radial-gradient(
-      120% 90% at 85% 0%,
-      color-mix(in oklab, var(--gold) 28%, transparent) 0%,
-      transparent 55%
-    ),
-    linear-gradient(160deg, var(--primary) 0%, var(--primary-deep) 100%);
-  --gradient-gold: linear-gradient(135deg, var(--gold) 0%, oklch(0.8 0.1 88) 100%);
-  --shadow-soft-value: 0 1px 2px color-mix(in oklab, var(--primary-deep) 6%, transparent),
-    0 8px 24px -12px color-mix(in oklab, var(--primary-deep) 18%, transparent);
-  --shadow-elevated-value: 0 2px 4px color-mix(in oklab, var(--primary-deep) 6%, transparent),
-    0 24px 48px -24px color-mix(in oklab, var(--primary-deep) 35%, transparent);
+  --gradient-hero: linear-gradient(var(--primary-deep), var(--primary-deep));
+  --gradient-gold: linear-gradient(var(--gold-soft), var(--gold-soft));
+  --shadow-soft-value: 0 1px 2px color-mix(in oklab, var(--primary-deep) 7%, transparent);
+  --shadow-elevated-value: 0 12px 32px -20px color-mix(in oklab, var(--primary-deep) 35%, transparent);
 }
 
 .dark {
@@ -209,6 +202,16 @@ h3 {
   font-feature-settings: "liga" 1, "calt" 1;
 }
 
+/* The passage as a mushaf page: a ruled frame inside the sheet. */
+@utility mushaf-page {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  outline: 1px solid color-mix(in oklab, var(--gold) 55%, transparent);
+  outline-offset: -0.5rem;
+  box-shadow: var(--shadow-elevated-value);
+}
+
 @utility ornament-divider {
   display: flex;
   align-items: center;
@@ -274,7 +277,8 @@ h3 {
   h2,
   h3 {
     font-family: var(--font-display);
-    letter-spacing: -0.01em;
+    letter-spacing: 0;
+    line-height: 1.35;
   }
 
   @media (prefers-reduced-motion: reduce) {
