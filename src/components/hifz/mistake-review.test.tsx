@@ -7,15 +7,10 @@ import type { AssessmentResult } from "@/lib/assessment/adapter";
 import { ar } from "@/lib/i18n/ar";
 import type { Ayah } from "@/lib/quran/types";
 import type { RoundReview } from "@/lib/review/review";
+import { PassageText } from "./ayah-text";
 import { MistakeReview } from "./mistake-review";
 
-const ayah = {
-  key: "2:5",
-  surahNumber: 2,
-  ayahNumber: 5,
-  surahNameArabic: "س",
-  text: "ا ب ت",
-} as unknown as Ayah;
+const ayah = { key: "2:5", surahNumber: 2, ayahNumber: 5, text: "ا ب ت" } as unknown as Ayah;
 const assessment: AssessmentResult = {
   status: "completed",
   providerId: "test",
@@ -49,23 +44,25 @@ function Harness() {
   const [review, setReview] = useState<RoundReview | null>(null);
   latest = review;
   return (
-    <MistakeReview ayahs={[ayah]} assessment={assessment} review={review} onChange={setReview} />
+    <MistakeReview ayahs={[ayah]} assessment={assessment} review={review} onChange={setReview}>
+      <PassageText
+        ayahs={[ayah]}
+        corrections={assessment.status === "completed" ? assessment.corrections : undefined}
+      />
+    </MistakeReview>
   );
 }
 
 afterEach(cleanup);
 
 describe("MistakeReview", () => {
-  it("accepts all, or lets a mistake be removed and confirmed again", () => {
+  it("cancels and confirms a mistake from the red word's own window", () => {
     render(<Harness />);
-    fireEvent.click(screen.getByRole("button", { name: ar.review.acceptAll }));
-    expect(latest?.confirmedAt).not.toBeNull();
-    expect(latest?.items[0]?.verdict).toBe("mistake");
-
-    fireEvent.click(screen.getByRole("button", { name: `${ar.review.keep}: ب` }));
-    expect(latest?.confirmedAt).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: ar.review.save }));
-    expect(latest?.items[0]?.verdict).toBe("correct");
-    expect(latest?.confirmedAt).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^ب:/ }));
+    fireEvent.click(screen.getByRole("button", { name: ar.review.cancel }));
+    expect(latest?.items[0]).toMatchObject({ verdict: "correct", decided: true });
+    // The word stays in place, so the decision can be taken back.
+    fireEvent.click(screen.getByRole("button", { name: ar.review.confirm }));
+    expect(latest?.items[0]).toMatchObject({ verdict: "mistake", decided: true });
   });
 });

@@ -1,113 +1,92 @@
-import { Check, Undo2 } from "lucide-react";
+import { createContext, useContext, type ReactNode } from "react";
 
-import { Button } from "@/components/ui/button";
 import type { AssessmentResult } from "@/lib/assessment/adapter";
+import type { CorrectionIssue } from "@/lib/assessment/corrections";
 import { format } from "@/lib/i18n";
 import { ar } from "@/lib/i18n/ar";
 import type { Ayah } from "@/lib/quran/types";
-import { detectedMistakes, toReview, type RoundReview, type Verdict } from "@/lib/review/review";
-import { cn } from "@/lib/utils";
+import { detectedMistakes, toReview, type RoundReview } from "@/lib/review/review";
+
+/** What the learner can do with one red word, shown in the word's own window. */
+export interface WordReview {
+  removed: boolean;
+  decided: boolean;
+  /** A word revealed with the help button cannot be cancelled. */
+  removable: boolean;
+  decide: (removed: boolean) => void;
+}
+
+const ReviewContext = createContext<((issue: CorrectionIssue) => WordReview | null) | null>(null);
+
+/** Null outside a review (history, results) and for words that are only flagged as uncertain. */
+export function useWordReview(issue: CorrectionIssue, uncertain: boolean): WordReview | null {
+  const lookup = useContext(ReviewContext);
+  return uncertain ? null : (lookup?.(issue) ?? null);
+}
 
 interface MistakeReviewProps {
   ayahs: Ayah[];
   assessment: AssessmentResult | null;
   review: RoundReview | null | undefined;
   onChange: (review: RoundReview) => void;
+  /** The passage whose red words are reviewed. */
+  children: ReactNode;
 }
 
-/** The mistakes the model found: all kept by default, each removable, then confirmed once. */
-export function MistakeReview({ ayahs, assessment, review, onChange }: MistakeReviewProps) {
+/**
+ * Lets the learner confirm or cancel each mistake on the passage itself. No extra step: a red word left as it is
+ * counts as a mistake.
+ */
+export function MistakeReview({
+  ayahs,
+  assessment,
+  review,
+  onChange,
+  children,
+}: MistakeReviewProps) {
   const mistakes = detectedMistakes(ayahs, assessment, review);
-  if (mistakes.length === 0) return null;
-  const kept = mistakes.filter((m) => m.verdict === "mistake").length;
-  const confirmed = review?.confirmedAt != null;
+  const removed = mistakes.filter((m) => m.verdict === "correct").length;
 
-  const decide = (at: number, verdict: Verdict) =>
-    onChange(
-      toReview(
-        mistakes.map((m, i) => (i === at ? { ...m, verdict } : m)),
-        null,
-      ),
+  const lookup = (issue: CorrectionIssue): WordReview | null => {
+    const at = mistakes.findIndex(
+      (m) => m.ayahKey === issue.ayahKey && m.wordIndex === issue.wordSpan.start,
     );
+    const mistake = mistakes[at];
+    if (!mistake) return null;
+    return {
+      removed: mistake.verdict === "correct",
+      decided: Boolean(mistake.decided),
+      removable: mistake.source === "model",
+      decide: (cancel) =>
+        onChange(
+          toReview(
+            mistakes.map((m, i) =>
+              i === at ? { ...m, verdict: cancel ? "correct" : "mistake", decided: true } : m,
+            ),
+            Date.now(),
+          ),
+        ),
+    };
+  };
 
   return (
-    <section
-      lang="ar"
-      dir="rtl"
-      aria-labelledby="review-mistakes-title"
-      className="rounded-2xl border border-border bg-card p-5 shadow-soft sm:p-6"
-    >
-      <h2 id="review-mistakes-title" className="text-lg font-semibold text-primary-deep">
-        {ar.review.title}
-      </h2>
-      <p className="mt-1 text-sm text-muted-foreground">{ar.review.body}</p>
-      <ul className="mt-4 divide-y divide-border">
-        {mistakes.map((m, i) => {
-          const removed = m.verdict === "correct";
-          const ayah = ayahs.find((a) => a.key === m.ayahKey);
-          const heard = m.issue.detail?.heard?.map((part) => part.text).join("");
-          return (
-            <li
-              key={`${m.ayahKey}#${m.wordIndex}`}
-              className="flex flex-wrap items-center gap-3 py-3"
-            >
-              <div className="min-w-0 flex-1">
-                <p
-                  className={cn(
-                    "quran-text text-2xl",
-                    removed ? "text-success" : "text-destructive",
-                  )}
-                >
-                  {m.word}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {ayah?.surahNameArabic} ﴿{ayah?.ayahNumber}﴾
-                  {m.source === "hint" ? (
-                    <span className="ms-2">{ar.review.revealed}</span>
-                  ) : (
-                    m.issue.detail && (
-                      <span className="ms-2">
-                        {heard ? `${ar.review.heard}: ${heard}` : ar.review.notHeard}
-                      </span>
-                    )
-                  )}
-                  {removed && <span className="ms-2 text-success">{ar.review.removed}</span>}
-                </p>
-              </div>
-              {m.source === "model" && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  aria-label={`${removed ? ar.review.undo : ar.review.keep}: ${m.word}`}
-                  onClick={() => decide(i, removed ? "mistake" : "correct")}
-                >
-                  {removed ? <Undo2 /> : <Check />}
-                  {removed ? ar.review.undo : ar.review.keep}
-                </Button>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
-        <p role="status" className="text-sm text-muted-foreground">
-          {format(ar.review.confirmedCount, { count: kept })}
-        </p>
-        <Button
-          type="button"
-          variant={confirmed ? "ghost" : "hero"}
-          disabled={confirmed}
-          onClick={() => onChange(toReview(mistakes, Date.now()))}
-        >
-          <Check />
-          {confirmed
-            ? ar.review.saved
-            : kept === mistakes.length
-              ? ar.review.acceptAll
-              : ar.review.save}
-        </Button>
-      </div>
-    </section>
+    <ReviewContext.Provider value={lookup}>
+      {children}
+      {mistakes.length > 0 && (
+        <div lang="ar" dir="rtl" className="mt-4 border-t border-border pt-3 text-sm">
+          <p role="status" className="font-medium">
+            <span className="text-destructive">
+              {format(ar.review.count, { count: mistakes.length - removed })}
+            </span>
+            {removed > 0 && (
+              <span className="ms-4 text-success">
+                {format(ar.review.removedCount, { count: removed })}
+              </span>
+            )}
+          </p>
+          <p className="mt-1 text-muted-foreground">{ar.review.hint}</p>
+        </div>
+      )}
+    </ReviewContext.Provider>
   );
 }

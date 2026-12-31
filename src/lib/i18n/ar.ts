@@ -1,18 +1,12 @@
 /** Arabic copy of the learning features (mistake review, levels, weak spots), shown in Arabic like the live round. */
 export const ar = {
   review: {
-    title: "مراجعة أخطاء الجولة",
-    body: "أبقِ ما أخطأت فيه، وأزل ما قرأتَه صحيحًا. ما تزيله لا يُحتسب عليك.",
-    keep: "قرأتُها صحيحة",
-    undo: "تراجع، إنها خطأ",
-    removed: "لا تُحتسب",
-    revealed: "كشفتَها بزرّ المساعدة",
-    heard: "سُمع",
-    notHeard: "لم تُسمع",
-    acceptAll: "أوافق على الكل",
-    save: "تأكيد المراجعة",
-    saved: "حُفظت المراجعة",
-    required: "أكّد المراجعة للمتابعة.",
+    confirm: "أخطأت",
+    cancel: "قرأتُها صحيحة",
+    revealed: "كشفتَها بزرّ المساعدة، فتُحتسب خطأ.",
+    hint: "مرّر على الكلمة الحمراء أو المسها لتأكيد الخطأ أو إلغائه.",
+    count: "أخطاء: {count}",
+    removedCount: "ملغاة: {count}",
     confirmedCount: "أخطاء مؤكدة: {count}",
   },
   levels: {

@@ -11,14 +11,17 @@ import { format, useStrings } from "@/lib/i18n";
 import type { Ayah } from "@/lib/quran/types";
 import { cn } from "@/lib/utils";
 import { IssuePopover } from "./issue-popover";
+import { useWordReview } from "./mistake-review";
 
 /** Every mistake looks the same: the word is red. */
 const WRONG = "bg-destructive-soft text-destructive decoration-solid";
 
 function IssueSpan({ issue, uncertain }: { issue: CorrectionIssue; uncertain: boolean }) {
   const t = useStrings();
+  const review = useWordReview(issue, uncertain);
   return (
     <IssuePopover
+      review={review}
       detail={issue.detail}
       explanation={issue.explanation}
       uncertain={uncertain}
@@ -27,7 +30,11 @@ function IssueSpan({ issue, uncertain }: { issue: CorrectionIssue; uncertain: bo
           variant="correction"
           size="inline"
           type="button"
-          className={cn(WRONG, uncertain && "bg-muted text-muted-foreground decoration-dashed")}
+          className={cn(
+            WRONG,
+            uncertain && "bg-muted text-muted-foreground decoration-dashed",
+            review?.removed && "bg-success-soft text-success decoration-dotted",
+          )}
           aria-label={`${issue.sourceSpan.text}: ${uncertain ? t.correction.needsReview : t.correction.mistake}`}
         >
           {issue.sourceSpan.text}
@@ -65,7 +72,8 @@ export function CorrectionPassage({
                 uncertain={
                   issue.reviewNeeded ||
                   // An ayah flagged for review because of particular words greys only those words.
-                  (correction?.state === "needs_review" && !issues.some((other) => other.reviewNeeded))
+                  (correction?.state === "needs_review" &&
+                    !issues.some((other) => other.reviewNeeded))
                 }
               />
             </span>

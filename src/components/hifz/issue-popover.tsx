@@ -1,10 +1,12 @@
-import { CircleHelp, X } from "lucide-react";
+import { Check, CircleHelp, X } from "lucide-react";
 import { cloneElement, useEffect, useId, useRef, useState, type ReactElement } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { IssueDetail } from "@/lib/assessment/corrections";
 import { useStrings } from "@/lib/i18n";
+import { ar } from "@/lib/i18n/ar";
+import type { WordReview } from "./mistake-review";
 
 /** The word with the letters that were not said as expected in green, keeping each letter with its marks. */
 function ExpectedWord({ detail }: { detail: IssueDetail }) {
@@ -35,6 +37,8 @@ interface IssuePopoverProps {
   detail: IssueDetail | undefined;
   explanation: string;
   uncertain: boolean;
+  /** Present while the learner can still confirm or cancel this mistake. */
+  review?: WordReview | null | undefined;
   /** The red word the window belongs to (a button or any focusable element). */
   trigger: ReactElement<{ "aria-describedby"?: string | undefined }>;
 }
@@ -43,7 +47,13 @@ interface IssuePopoverProps {
  * The window of a wrong word: what was expected and what was recited. One component for the result and the live
  * round, so a word looks and behaves the same while reciting and afterwards. Opens on hover or keyboard focus.
  */
-export function IssuePopover({ detail, explanation, uncertain, trigger }: IssuePopoverProps) {
+export function IssuePopover({
+  detail,
+  explanation,
+  uncertain,
+  review,
+  trigger,
+}: IssuePopoverProps) {
   const t = useStrings();
   const [open, setOpen] = useState(false);
   const explanationId = useId();
@@ -75,6 +85,11 @@ export function IssuePopover({ detail, explanation, uncertain, trigger }: IssueP
         }}
         onPointerLeave={(event) => {
           if (event.pointerType === "mouse") scheduleClose();
+        }}
+        onClick={(event) => {
+          // A click must not close a window that hovering has just opened: its buttons are inside.
+          event.preventDefault();
+          show();
         }}
         onFocus={(event) => {
           if (event.currentTarget.matches(":focus-visible")) show();
@@ -135,6 +150,37 @@ export function IssuePopover({ detail, explanation, uncertain, trigger }: IssueP
         <p id={explanationId} lang="ar" dir="rtl" className="mt-2 text-muted-foreground">
           {explanation}
         </p>
+        {review &&
+          (review.removable ? (
+            <div
+              dir="rtl"
+              lang="ar"
+              className="mt-3 grid grid-cols-2 gap-2 border-t border-border pt-3"
+            >
+              <Button
+                type="button"
+                size="sm"
+                variant={review.decided && !review.removed ? "destructive" : "outline"}
+                aria-pressed={review.decided && !review.removed}
+                onClick={() => review.decide(false)}
+              >
+                <X /> {ar.review.confirm}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={review.removed ? "default" : "outline"}
+                aria-pressed={review.removed}
+                onClick={() => review.decide(true)}
+              >
+                <Check /> {ar.review.cancel}
+              </Button>
+            </div>
+          ) : (
+            <p dir="rtl" lang="ar" className="mt-3 border-t border-border pt-3 text-xs">
+              {ar.review.revealed}
+            </p>
+          ))}
       </PopoverContent>
     </Popover>
   );

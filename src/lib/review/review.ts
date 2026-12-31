@@ -21,13 +21,15 @@ export interface ReviewItem {
   verdict: Verdict;
   /** `hint`: the learner revealed the word, so it is not the model's judgement and cannot be removed. */
   source: "model" | "hint";
+  /** The learner chose this verdict on the word itself; only such verdicts are used for tuning. */
+  decided?: boolean | undefined;
   score?: number | undefined;
   kind?: string | undefined;
 }
 
 export interface RoundReview {
   items: ReviewItem[];
-  /** Set when the learner confirms; only confirmed reviews feed the weak spots. */
+  /** When the learner last decided on a word. */
   confirmedAt: number | null;
 }
 
@@ -59,6 +61,7 @@ export function detectedMistakes(
           word: issue.sourceSpan.text,
           source: hinted ? "hint" : "model",
           verdict: hinted ? "mistake" : (before?.verdict ?? "mistake"),
+          decided: before?.decided,
           score: scored?.score ?? before?.score,
           kind: scored?.kind ?? before?.kind,
           issue,

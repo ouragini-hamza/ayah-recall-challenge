@@ -44,35 +44,31 @@ export function weakSpots(sessions: readonly ExamSession[]): WeakSpot[] {
     const assessment = round.assessment;
     if (assessment?.status !== "completed" || !assessment.corrections) continue;
     const detected = detectedMistakes(round.ayahs, assessment, round.review);
-    const confirmed = round.review?.confirmedAt != null;
-    const mistaken = new Set(detected.filter((m) => m.verdict === "mistake").map((m) => m.ayahKey));
-    const report = reviewedCorrections(assessment.corrections, confirmed ? round.review : null);
+    // History holds only finished sessions: a red word the learner left there is a mistake.
+    const report = reviewedCorrections(assessment.corrections, round.review);
 
-    if (confirmed)
-      for (const item of detected) {
-        if (item.verdict !== "mistake") continue;
-        const ayah = round.ayahs.find((a) => a.key === item.ayahKey);
-        if (!ayah) continue;
-        const spot = spots.get(ayah.key) ?? {
-          ayah,
-          words: [],
-          count: 0,
-          lastMistakeAt: at,
-          cleanAt: null,
-        };
-        if (!spot.words.some((w) => w.wordIndex === item.wordIndex))
-          spot.words.push({ wordIndex: item.wordIndex, word: item.word });
-        spot.count += 1;
-        spot.lastMistakeAt = at;
-        spot.cleanAt = null;
-        spots.set(ayah.key, spot);
-      }
+    for (const item of detected) {
+      if (item.verdict !== "mistake") continue;
+      const ayah = round.ayahs.find((a) => a.key === item.ayahKey);
+      if (!ayah) continue;
+      const spot = spots.get(ayah.key) ?? {
+        ayah,
+        words: [],
+        count: 0,
+        lastMistakeAt: at,
+        cleanAt: null,
+      };
+      if (!spot.words.some((w) => w.wordIndex === item.wordIndex))
+        spot.words.push({ wordIndex: item.wordIndex, word: item.word });
+      spot.count += 1;
+      spot.lastMistakeAt = at;
+      spot.cleanAt = null;
+      spots.set(ayah.key, spot);
+    }
 
     round.ayahs.forEach((ayah, index) => {
       const spot = spots.get(ayah.key);
       if (!spot || report.ayahs[index]?.state !== "correct") return;
-      // Still red in this round (an unconfirmed review): not a clean read.
-      if (!confirmed && mistaken.has(ayah.key)) return;
       // A weak word that was shown in the prompt was not tested.
       if (index === 0) {
         const shown = realWordIndexes(ayah).slice(0, shownWords(session, ayah));
@@ -133,20 +129,22 @@ export function mistakePassages(
   return passages;
 }
 
-/** Every confirmed verdict with what the judge measured, for tuning thresholds. No audio. */
+/** Every verdict the learner chose, with what the judge measured, for tuning thresholds. No audio. */
 export function reviewData(sessions: readonly ExamSession[]) {
   return sessions.flatMap((session) =>
     session.rounds.flatMap((round) => {
       const { assessment, review } = round;
       if (assessment?.status !== "completed" || review?.confirmedAt == null) return [];
-      return review.items.map((item) => ({
-        ...item,
-        at: review.confirmedAt,
-        level: session.settings.level ?? "medium",
-        method: assessment.method ?? null,
-        preset: assessment.preset ?? null,
-        modelVersion: assessment.modelVersion ?? null,
-      }));
+      return review.items
+        .filter((item) => item.decided)
+        .map((item) => ({
+          ...item,
+          at: review.confirmedAt,
+          level: session.settings.level ?? "medium",
+          method: assessment.method ?? null,
+          preset: assessment.preset ?? null,
+          modelVersion: assessment.modelVersion ?? null,
+        }));
     }),
   );
 }

@@ -79,7 +79,7 @@ afterEach(() => {
 });
 
 describe("a round from prompt to saved weak spot", () => {
-  it("shows no words at expert level, needs the review confirmed, then remembers the mistake", async () => {
+  it("shows no words at expert level, and remembers a red word left in place", async () => {
     render(
       <SessionProvider>
         <Exam />
@@ -88,12 +88,10 @@ describe("a round from prompt to saved weak spot", () => {
     expect(screen.getByText("ابدأ من الآية ٥")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: /Finish this round/ }));
-    await screen.findByRole("button", { name: ar.review.acceptAll });
+    await screen.findByText(ar.review.hint);
     fireEvent.click(screen.getByRole("radio", { name: /Minor mistakes/ }));
     const next = screen.getByRole("button", { name: /See results/ }) as HTMLButtonElement;
-    expect(next.disabled).toBe(true);
-
-    fireEvent.click(screen.getByRole("button", { name: ar.review.acceptAll }));
+    // No extra step: a red word left as it is counts as a mistake.
     expect(next.disabled).toBe(false);
     fireEvent.click(next);
     expect(weakSpots(loadHistory())).toMatchObject([{ ayah: { key: "2:5" }, count: 1 }]);

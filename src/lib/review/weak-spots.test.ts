@@ -65,7 +65,11 @@ function session(
       })),
     },
   };
-  const found = detectedMistakes(ayahs, assessment).map((m) => ({ ...m, verdict }));
+  const found = detectedMistakes(ayahs, assessment).map((m) => ({
+    ...m,
+    verdict,
+    decided: confirmed,
+  }));
   return {
     settings: { level },
     rounds: [{ ayahs, finishedAt: at, assessment, review: toReview(found, confirmed ? at : null) }],
@@ -97,7 +101,7 @@ describe("mistake review", () => {
     });
   });
 
-  it("exports confirmed verdicts only, with the score", () => {
+  it("exports only the verdicts the learner chose, with the score", () => {
     expect(
       reviewData([session(passage, { at: 1, wrong: [[4]], verdict: "correct" })]),
     ).toMatchObject([
@@ -111,10 +115,12 @@ describe("weakSpots", () => {
   const mistake = session(passage, { at: 0, wrong: [[4]] });
   const clean = (at: number) => session(passage, { at });
 
-  it("counts confirmed mistakes only", () => {
+  it("counts every red word the learner did not remove", () => {
     expect(weakSpots([mistake])).toMatchObject([{ ayah: { key: "2:5" }, count: 1 }]);
     expect(weakSpots([session(passage, { at: 0, wrong: [[4]], verdict: "correct" })])).toEqual([]);
-    expect(weakSpots([session(passage, { at: 0, wrong: [[4]], confirmed: false })])).toEqual([]);
+    expect(weakSpots([session(passage, { at: 0, wrong: [[4]], confirmed: false })])).toHaveLength(
+      1,
+    );
   });
 
   it("is mastered after two clean reads a day apart, not two close together", () => {
